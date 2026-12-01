@@ -62,9 +62,10 @@ function Settings:SetDebug(enabled)
 	changed("debug")
 end
 
--- Auto-pass: answer Pass by itself on items the player's class can never use. Personal, off by default.
+-- Auto-pass: answer Pass by itself on items the player's class can never use. Personal, on by default
+-- (nothing stored means on; somebody who turned it off keeps it off).
 function Settings:GetAutoPass()
-	return db.profile.autoPass == true
+	return db.profile.autoPass ~= false
 end
 
 function Settings:SetAutoPass(enabled)

@@ -50,7 +50,8 @@ return function(check, H)
 	-- We are the loot master of a party with group loot (the leader is the loot master).
 	H.inGroup = true
 	local leader = ME
-	Council.GetLootMethodInfo = function() return 3 end
+	local lootMethod = 3 -- 3 is group loot, 2 master loot
+	Council.GetLootMethodInfo = function() return lootMethod end
 	Council.GetLeaderName = function() return leader end
 	Comm.GetGroupNames = function() return { ME } end
 	Comm:InvalidateRoster()
@@ -98,7 +99,11 @@ return function(check, H)
 	LD:OnLootOpened()
 	check("loot when you are not the loot master is ignored", #LD:GetItems() == 0)
 
+	-- The group leader counts as the loot master under group loot, but the corpse loot is not theirs to list.
 	leader = ME
+	LD:OnLootOpened()
+	check("group leader under group loot: nothing is listed", #LD:GetItems() == 0)
+	lootMethod = 2
 	LD:OnEncounterEnd("Ragnaros", 1)
 	LD:OnLootOpened()
 	local items = LD:GetItems()

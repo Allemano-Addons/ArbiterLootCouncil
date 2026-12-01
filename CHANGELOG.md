@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1-beta
+- **Fix: loot no longer lands in the loot window unless you really are the master looter.** The group leader counts as the loot master when nobody has master loot (so they can run a session by hand), and that made every corpse you opened as raid leader fill the Loot window, also under group loot, need before greed and the like. The loot of a corpse is now listed only when the game's loot method is master loot. Adding items by hand (/alc add) works as before.
+- **Auto-pass is on by default.** Settings > Everyone > "Pass automatically on items I can never use" is on for everybody who has not switched it off; if you had turned it off it stays off.
+
 ## 0.8.0-beta
 - **A new Settings window.** The pages are in a sidebar on the left and follow what you want to set, not who you are: **General** and **Appearance** for everybody, then **Master Loot**, **Council**, **Responses** and **Session** under a Loot master heading, and **Tools** (share settings, the debug log, who has the addon) at the bottom. Every setting is a card with a title, a short description and its switch or button on the right, under headings in ALC's green. A long page scrolls under its header. The window opens on the page for your role: Master Loot for the loot master, Council for a council member, General for everybody else.
 - **Modules get a page of their own.** Arbiter Soft Reserve's settings are on a Soft Reserve page under Modules, in its purple, instead of spread over the other tabs.

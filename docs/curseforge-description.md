@@ -2,7 +2,7 @@
 
 **Run a loot council in WoW Forever without the spreadsheet.** ALC takes an item from the boss's corpse to the raider who deserves it: the loot master starts a session, every raider answers in a small window, the council votes, one click awards the item, and the trade is queued and logged.
 
-> **Beta (0.8.0-beta).** ALC is being tested in real raids. **Everybody in the raid who should answer or vote should have the same version.** When a session starts, ALC tells the loot master in chat who did not reply to the version check, and `/alc versions` shows who has which version.
+> **Beta (0.8.1-beta).** ALC is being tested in real raids. **Everybody in the raid who should answer or vote should have the same version.** When a session starts, ALC tells the loot master in chat who did not reply to the version check, and `/alc versions` shows who has which version.
 
 ## How a loot decision works in ALC
 
@@ -39,7 +39,7 @@
 
 ## For every raider
 
-- **Auto-pass** (optional, off by default): Settings > General, "Pass automatically on items I can never use". Plate for a priest or a two-handed sword for a rogue gets a Pass for you, marked "Auto-passed", and you can still change it. Rings, necklaces, trinkets and cloaks are never passed.
+- **Auto-pass** (on by default, switch it off if you do not want it): Settings > General, "Pass automatically on items I can never use". Plate for a priest or a two-handed sword for a rogue gets a Pass for you, marked "Auto-passed", and you can still change it. Rings, necklaces, trinkets and cloaks are never passed.
 - **Answered rows stand out** with a bar and a tint in the colour of your answer, so with many items you see at a glance what is left.
 - **Item tooltips say who won it:** for a week, an awarded item's tooltip (bags, chat links, the loot window) says "ALC: awarded to X (BiS)" and what became of it.
 

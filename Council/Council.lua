@@ -124,6 +124,13 @@ function Council:FindMasterLooter(partyMaster, raidMaster)
 	return nil
 end
 
+-- True when the group's loot method is master loot. Under group loot, need before greed and the like there is
+-- no master looter, even though GetLootMaster() names the group leader as the one who runs the sessions.
+function Council:IsMasterLootActive()
+	if not IsInGroup() then return false end
+	return isMasterLoot((self.GetLootMethodInfo()))
+end
+
 function Council:IsLootMaster(name)
 	local lootMaster = self:GetLootMaster()
 	return lootMaster ~= nil and ALC:SameName(name, lootMaster)

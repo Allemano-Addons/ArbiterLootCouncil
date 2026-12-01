@@ -76,8 +76,10 @@ return function(check, H)
 	check("it says what the item is", why == "plate" and why2 == "2H swords")
 	check("an item nobody knows is left alone", not cannot(999, "PRIEST"))
 
-	-- The setting: off by default
-	check("auto-pass is off by default", Settings:GetAutoPass() == false)
+	-- The setting: on by default, and it can be turned off
+	check("auto-pass is on by default", Settings:GetAutoPass() == true)
+	Settings:SetAutoPass(false)
+	check("it can be turned off", Settings:GetAutoPass() == false)
 
 	-- A session with the setting off: nothing is passed
 	LD:AddFromText("200")
