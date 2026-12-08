@@ -216,6 +216,19 @@ return function(check, H)
 	corpse("Creature-F", 200)
 	LD:OnLootOpened()
 	check("the loot is given to ourselves", #given == 1 and given[1][1] == 1 and given[1][2] == 2 and #LD:GetItems() == 1)
+	-- A game that has no candidates until the slot is clicked.
+	local candidates, clicked = GetMasterLootCandidate, {}
+	GetMasterLootCandidate = function() end
+	LootSlot = function(slot) clicked[#clicked + 1] = slot end
+	LD:TakeLoot({ [200] = 1 })
+	check("without candidates the slot is clicked", #clicked == 1 and #given == 1)
+	GetMasterLootCandidate = candidates
+	LD:OnMasterLootList()
+	check("and given when the list arrives", #given == 2)
+	LD:OnMasterLootList()
+	check("only once", #given == 2)
+	given[2] = nil
+	LootSlot = nil
 	ALC.Settings:SetAutoLoot(false)
 	reset()
 	corpse("Creature-G", 200)
@@ -233,6 +246,10 @@ return function(check, H)
 	corpse("Creature-H", 200)
 	LD:OnLootOpened()
 	check("a question comes first, nothing is taken yet", popup ~= nil and popup.name == "ALC_CONFIRM_AUTOLOOT" and popup.count == 1 and #given == givenBefore)
+	local listed = #LD:GetItems()
+	popup = nil
+	LD:OnLootOpened()
+	check("opened again: not listed twice, but asked again", #LD:GetItems() == listed and popup ~= nil and popup.count == 1)
 	StaticPopupDialogs["ALC_CONFIRM_AUTOLOOT"].OnAccept(nil, popup.data)
 	check("yes takes it", #given == givenBefore + 1)
 	ALC.Settings:SetAutoLootConfirm(false)
@@ -243,6 +260,31 @@ return function(check, H)
 	check("without asking it is taken at once", popup == nil and #given == givenBefore + 2)
 	ALC.Settings:SetAutoLootConfirm(true)
 	StaticPopupDialogs, StaticPopup_Show, StaticPopup_Hide = nil, nil, nil
+
+	-- The game's auto loot would take it all before the question is answered: it is off meanwhile.
+	local cvar, looted = "1", {}
+	local realActive, realGroup, realNum, realLink = ALC.Council.IsMasterLootActive, IsInGroup, GetNumLootItems, GetLootSlotLink
+	GetCVar = function() return cvar end
+	SetCVar = function(_, value) cvar = value end
+	LootSlot = function(slot) looted[#looted + 1] = slot end
+	IsInGroup = function() return true end
+	ALC.Council.IsMasterLootActive = function() return true end
+	LD:SyncGameAutoLoot()
+	check("the game's auto loot is turned off for the question", cvar == "0")
+	GetNumLootItems = function() return 2 end
+	GetLootSlotLink = function(slot) if slot == 2 then return link(200, 4) end end -- slot 1 is coin
+	LD:TakeSmallLoot()
+	check("coin is still taken, the item waits", #looted == 1 and looted[1] == 1)
+	ALC.Settings:SetAutoLootConfirm(false)
+	LD:SyncGameAutoLoot()
+	check("and on again without the question", cvar == "1")
+	cvar = "0"
+	ALC.Settings:SetAutoLootConfirm(true)
+	LD:SyncGameAutoLoot()
+	LD:GiveBackGameAutoLoot()
+	check("somebody who had it off keeps it off", cvar == "0")
+	GetCVar, SetCVar, LootSlot = nil, nil, nil
+	ALC.Council.IsMasterLootActive, IsInGroup, GetNumLootItems, GetLootSlotLink = realActive, realGroup, realNum, realLink
 	ALC.Settings:SetAutoLoot(true)
 	ALC.Council.IsPlayerMasterLooter = realMaster
 	GetMasterLootCandidate, GiveMasterLoot = nil, nil

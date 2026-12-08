@@ -549,21 +549,48 @@ end
 -- the items are in our bags when the session starts. `wanted` is itemID -> how many. The slots are looked
 -- up now, so it also works after the player has looted something else meanwhile.
 -- Returns how many were handed over.
-function LootDetection:TakeLoot(wanted)
-	if not next(wanted) or not ALC.Council.IsPlayerMasterLooter() then return 0 end
+local pending = {} -- slots clicked for ourselves that wait for the game's candidate list
+
+local function selfIndex(slot)
 	local me = ALC:PlayerName()
 	local first = me and string.lower(me):match("^(%S+)")
+	for i = 1, 40 do
+		local ok, name = pcall(GetMasterLootCandidate, slot, i)
+		if ok and name and (ALC:SameName(name, me) or string.lower(name) == first) then return i end
+	end
+end
+
+-- The game filled the master loot list for a slot we clicked.
+function LootDetection:OnMasterLootList()
+	for slot in pairs(pending) do
+		local index = selfIndex(slot)
+		if index and pcall(GiveMasterLoot, slot, index) then
+			pending[slot] = nil
+			Debug:Log("LootDetection", "slot %d given to ourselves from the list", slot)
+			if CloseDropDownMenus then CloseDropDownMenus() end
+		end
+	end
+end
+
+function LootDetection:TakeLoot(wanted)
+	if not next(wanted) or not ALC.Council.IsPlayerMasterLooter() then return 0 end
 	local taken = 0
+	wipe(pending)
 	for slot = 1, GetNumLootItems() do
 		local link = GetLootSlotLink(slot)
 		local _, itemID = ALC:ParseItem(link)
 		if itemID and (wanted[itemID] or 0) > 0 then
-			local index
-			for i = 1, 40 do
-				local ok, name = pcall(GetMasterLootCandidate, slot, i)
-				if ok and name and (ALC:SameName(name, me) or string.lower(name) == first) then index = i break end
+			local index = selfIndex(slot)
+			local done
+			if index then
+				done = pcall(GiveMasterLoot, slot, index)
+			elseif LootSlot then
+				-- The game has no candidates until the slot is clicked: click it, as the player would.
+				pending[slot] = true
+				done = pcall(LootSlot, slot)
 			end
-			if index and pcall(GiveMasterLoot, slot, index) then
+			Debug:Log("LootDetection", "slot %d: %s", slot, index and ("given to candidate " .. index) or "clicked, no candidates yet")
+			if done then
 				taken = taken + 1
 				wanted[itemID] = wanted[itemID] - 1
 			end
@@ -593,6 +620,24 @@ function LootDetection:OfferToTake(wanted, count)
 	end
 end
 
+-- Offers the items of the open corpse that are still waiting in the list, also the second time it is opened.
+function LootDetection:OfferWaiting(onCorpse)
+	if not ALC.Settings:GetAutoLoot() then return end
+	local waiting = {}
+	for _, entry in ipairs(store.items) do
+		if entry.status == STATUS.PENDING then waiting[entry.itemID] = (waiting[entry.itemID] or 0) + 1 end
+	end
+	local wanted, count = {}, 0
+	for itemID, here in pairs(onCorpse) do
+		local n = math.min(here, waiting[itemID] or 0)
+		if n > 0 then
+			wanted[itemID] = n
+			count = count + n
+		end
+	end
+	if count > 0 then self:OfferToTake(wanted, count) end
+end
+
 function LootDetection:OnLootOpened()
 	if not IsInGroup() or not ALC.Council:AmLootMaster() then return end
 	-- The group leader counts as the loot master when nobody has master loot, but the loot of a corpse is
@@ -601,13 +646,20 @@ function LootDetection:OnLootOpened()
 	if not ALC.RaidUse:IsActive() then return end -- the loot master said No to ALC in this raid
 	local threshold = ALC.Settings:GetQualityThreshold()
 	local fresh, hidden = {}, 0
+	local copies, onCorpse = {}, {} -- itemID -> how many of it are on this corpse (all, and over the threshold)
 	for slot = 1, GetNumLootItems() do
 		local link = GetLootSlotLink(slot) -- nil for money slots
 		if link then
 			local itemString, itemID = ALC:ParseItem(link)
 			if itemString then
 				local guid = GetLootSourceInfo and GetLootSourceInfo(slot)
-				local key = format("%s:%d:%d", tostring(guid or "?"), slot, itemID)
+				-- Not the slot number: the game closes the gaps, so an item left on a corpse has another
+				-- slot the next time. The n:th copy of an item on a corpse is what stays the same.
+				copies[itemID] = (copies[itemID] or 0) + 1
+				local key = guid and format("%s#%d#%d", tostring(guid), itemID, copies[itemID])
+					or format("?:%d:%d", slot, itemID)
+				local known = itemQuality(itemString, link)
+				if known == nil or known >= threshold then onCorpse[itemID] = (onCorpse[itemID] or 0) + 1 end
 				if not store.seen[key] then
 					if store.seenCount >= MAX_SEEN then
 						store.seen, store.seenCount = {}, 0
@@ -624,7 +676,10 @@ function LootDetection:OnLootOpened()
 			end
 		end
 	end
-	if #fresh == 0 and hidden == 0 then return end
+	if #fresh == 0 and hidden == 0 then
+		self:OfferWaiting(onCorpse)
+		return
+	end
 
 	if #fresh > 0 and allFinished() then
 		removeWhere(function() return true end)
@@ -638,14 +693,65 @@ function LootDetection:OnLootOpened()
 		Debug:Log("LootDetection", "%d item(s) added from %s, %d below the threshold", #fresh, tostring(store.boss), hidden)
 		changed()
 		ALC.Events:Fire("ALC_LOOT_ADDED", #fresh)
-		if ALC.Settings:GetAutoLoot() then
-			local wanted = {}
-			for _, item in ipairs(fresh) do wanted[item.itemID] = (wanted[item.itemID] or 0) + 1 end
-			self:OfferToTake(wanted, #fresh)
-		end
 	else
 		changed()
 	end
+	self:OfferWaiting(onCorpse)
+end
+
+--------------------------------------------------------------------------------
+-- The game's own auto loot
+--------------------------------------------------------------------------------
+-- The game's auto loot hands the master looter everything as the corpse opens, before "Loot all?" can be
+-- answered. While that question is wanted, the game's setting is off, and coin and the items under the
+-- threshold are taken here instead. store.gameAutoLoot remembers that we turned it off, also over a logout.
+local function wantsQuestion()
+	return ALC.Settings:GetAutoLoot() and ALC.Settings:GetAutoLootConfirm()
+		and IsInGroup() and ALC.Council.IsPlayerMasterLooter() and ALC.Council:IsMasterLootActive()
+		and ALC.RaidUse:IsActive() and true or false
+end
+
+function LootDetection:GiveBackGameAutoLoot()
+	if not (store and store.gameAutoLoot and SetCVar) then return end
+	store.gameAutoLoot = nil
+	SetCVar("autoLootDefault", "1")
+	Debug:Log("LootDetection", "the game's auto loot is on again")
+end
+
+function LootDetection:SyncGameAutoLoot()
+	if not (store and GetCVar and SetCVar) then return end
+	if not wantsQuestion() then
+		self:GiveBackGameAutoLoot()
+	elseif GetCVar("autoLootDefault") == "1" then
+		if not store.gameAutoLoot then
+			ALC:Print(L["The game's auto loot is off while \"Loot all?\" is on, so the question comes first. Coin and small items are still taken."])
+		end
+		store.gameAutoLoot = true
+		SetCVar("autoLootDefault", "0")
+	end
+end
+
+-- What the game's auto loot would have taken and nobody has to be asked about.
+function LootDetection:TakeSmallLoot()
+	if not (store and store.gameAutoLoot and LootSlot) or not wantsQuestion() then return end
+	if IsModifiedClick and IsModifiedClick("AUTOLOOTTOGGLE") then return end
+	local threshold = ALC.Settings:GetQualityThreshold()
+	if GetLootThreshold then threshold = math.min(threshold, GetLootThreshold() or threshold) end
+	for slot = GetNumLootItems(), 1, -1 do
+		local link = GetLootSlotLink(slot)
+		local quality
+		if link then quality = itemQuality((ALC:ParseItem(link)), link) end
+		-- an item whose quality is not known yet is left alone
+		if not link or (quality and quality < threshold) then LootSlot(slot) end
+	end
+end
+
+local function watchGameAutoLoot()
+	local function sync() LootDetection:SyncGameAutoLoot() end
+	LootDetection:RegisterEvent("PLAYER_ENTERING_WORLD", sync)
+	LootDetection:RegisterEvent("PLAYER_LOGOUT", function() LootDetection:GiveBackGameAutoLoot() end)
+	-- The loot method, the group, the settings and the answer for this raid can all change it.
+	if C_Timer.NewTicker then C_Timer.NewTicker(1, sync) end
 end
 
 --------------------------------------------------------------------------------
@@ -667,7 +773,14 @@ end
 
 function LootDetection:Init()
 	restore()
-	self:RegisterEvent("LOOT_OPENED", function() LootDetection:OnLootOpened() end)
+	self:RegisterEvent("OPEN_MASTER_LOOT_LIST", function() LootDetection:OnMasterLootList() end)
+	self:RegisterEvent("UPDATE_MASTER_LOOT_LIST", function() LootDetection:OnMasterLootList() end)
+	watchGameAutoLoot()
+	self:RegisterEvent("LOOT_OPENED", function()
+		LootDetection:SyncGameAutoLoot()
+		LootDetection:OnLootOpened()
+		LootDetection:TakeSmallLoot()
+	end)
 	self:RegisterEvent("LOOT_CLOSED", function()
 		if StaticPopup_Hide then StaticPopup_Hide("ALC_CONFIRM_AUTOLOOT") end -- the corpse is gone: nothing to take
 	end)
