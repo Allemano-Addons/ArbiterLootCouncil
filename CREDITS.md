@@ -1,6 +1,6 @@
 # Credits
 
-**Arbiter Loot Council (ALC)** is part of Allemano Addons (https://allemano.org).
+**Arbiter** is part of Allemano Addons (https://allemano.org).
 
 ## How it is made
 
@@ -8,7 +8,7 @@ Designed, directed and tested by Allemano. Much of the code is written with AI a
 
 ## Third-party code
 
-ALC embeds these libraries in `Libs/`, unchanged:
+Arbiter embeds these libraries in `Libs/`, unchanged:
 
 | Library | By | License |
 |---|---|---|
@@ -18,7 +18,7 @@ ALC embeds these libraries in `Libs/`, unchanged:
 
 ## Other loot council addons
 
-Loot councils are a long-standing way of handing out loot in World of Warcraft, and addons such as RCLootCouncil are well known. ALC was written independently for Allemano's guild and is not a copy of any of them. The idea of an item strip along the council window, for example, is common to such addons.
+Loot councils are a long-standing way of handing out loot in World of Warcraft, and addons such as RCLootCouncil are well known. The loot council part was written independently for Allemano's guild and is not a copy of any of them. The idea of an item strip along the council window, for example, is common to such addons.
 
 ## Art
 

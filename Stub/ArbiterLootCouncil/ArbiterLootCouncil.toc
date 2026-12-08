@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Arbiter |cff888888(old Loot Council data)|r
+## Notes: No code. Lets Arbiter read the settings and history of Arbiter Loot Council. Keep it enabled until Arbiter has started once.
+## Author: Allemano
+## Version: 0.9.0-beta
+## Category: Raid
+## SavedVariables: ALC_DB
+## X-Arbiter-Stub: 1

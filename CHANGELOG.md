@@ -1,9 +1,17 @@
 # Changelog
 
-## 0.8.2-beta
-- **Fix: "Yes" on "Loot all?" takes the items** also when the game has no master loot candidates until a slot is clicked.
-- **Fix: an item left on a corpse is no longer listed twice** when the corpse is opened again, and the question comes back for it.
+## 0.9.0-beta
+**Arbiter Loot Council is now Arbiter.** The loot council, soft reserve and the raid tools are one addon with one window.
+
+- **One main window** with a menu on the left: Loot Council, Soft Reserve, Planning, Preparation, Groups, Encounter and the settings. `/arbiter` or the launcher button opens it. `/alc` works as before.
+- **The loot windows still pop up** on their own during a raid. They are also pages of the main window.
+- **Soft Reserve is built in** (was Arbiter Soft Reserve), and so are the raid tools (was Allemano Raid Tools).
+- **Your settings, council and award history come along.** The package has a second, empty folder, `ArbiterLootCouncil`, which is only there so the old data can be read. Leave it enabled until Arbiter has started once.
+- If you had Allemano Raid Tools or Arbiter Soft Reserve, leave them enabled the first time too: their data is copied and Arbiter asks to switch them off.
+- Raid members who still run Arbiter Loot Council 0.8.1 can take part in sessions.
 - **Fix: "Loot all?" comes before the loot is taken.** The game's own auto loot is off while you are master looter with the question on, and on again afterwards. Coin and items under the threshold are still taken.
+- **Fix: "Yes" on "Loot all?" takes the items.**
+- **Fix: an item left on a corpse is no longer listed twice** when the corpse is opened again.
 
 ## 0.8.1-beta
 - **Fix: loot no longer lands in the loot window unless you really are the master looter.** The group leader counts as the loot master when nobody has master loot (so they can run a session by hand), and that made every corpse you opened as raid leader fill the Loot window, also under group loot, need before greed and the like. The loot of a corpse is now listed only when the game's loot method is master loot. Adding items by hand (/alc add) works as before.

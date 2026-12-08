@@ -1,0 +1,6 @@
+<Bindings>
+    <Binding name="CLICK ArbiterMarkButton:LeftButton" header="ARBITER" category="ADDONS">
+    </Binding>
+    <Binding name="CLICK ArbiterMarkButton:RightButton" header="ARBITER" category="ADDONS">
+    </Binding>
+</Bindings>

@@ -1,0 +1,103 @@
+## Interface: 16001
+## Title: Arbiter
+## Notes: Loot council, soft reserve and raid tools in one window, for WoW Forever. Part of Allemano Addons.
+## Author: Allemano
+## Version: 0.9.0-beta
+## X-Curse-Project-ID: 1719135
+## Category: Raid
+## SavedVariables: ArbiterLootDB, ArbiterRaidDB, ArbiterSoftDB
+## OptionalDeps: ArbiterLootCouncil, AllemanoRaidTools, ArbiterSoftReserve
+## IconTexture: Interface\AddOns\Arbiter\Media\Loot\wow\icon
+
+embeds.xml
+
+Shell\Import.lua
+
+Loot\Core\Core.lua
+Loot\Core\Locale.lua
+Loot\Core\Debug.lua
+Loot\Core\HubLog.lua
+Loot\Core\Settings.lua
+Loot\Core\Constants.lua
+Loot\Core\Commands.lua
+Loot\Core\Profile.lua
+Loot\Core\Probe.lua
+Loot\Comm\Protocol.lua
+Loot\Comm\Comm.lua
+Loot\Council\Council.lua
+Loot\Council\RaidUse.lua
+Loot\Sessions\Sessions.lua
+Loot\Sessions\TestMode.lua
+Loot\LootDetection\LootDetection.lua
+Loot\Gear\Gear.lua
+Loot\Gear\Usable.lua
+Loot\Responses\Responses.lua
+Loot\Candidates\Candidates.lua
+Loot\Results\Results.lua
+Loot\Voting\Voting.lua
+Loot\Awards\Awards.lua
+Loot\Awards\ItemTooltip.lua
+Loot\Recent\Recent.lua
+Loot\Context\Context.lua
+Loot\Trades\Trades.lua
+Loot\UI\Widgets.lua
+Loot\UI\Dock.lua
+Loot\UI\ContextMenu.lua
+Loot\UI\LootWindow.lua
+Loot\UI\ResponseWindow.lua
+Loot\UI\CouncilWindow.lua
+Loot\UI\ContextWindow.lua
+Loot\UI\CompareWindow.lua
+Loot\UI\AwardDialog.lua
+Loot\UI\HistoryDialogs.lua
+Loot\UI\ProfileWindow.lua
+Loot\UI\VersionWindow.lua
+Loot\UI\ResultWindow.lua
+Loot\UI\SettingsWindow.lua
+Loot\UI\Launcher.lua
+Loot\UI\MinimapButton.lua
+
+Raid\Core.lua
+Raid\Compat.lua
+Raid\Theme.lua
+Raid\Widgets.lua
+Raid\Comm.lua
+Raid\Version.lua
+Raid\Timers.lua
+Raid\Notes.lua
+Raid\Invites.lua
+Raid\RaidCheck.lua
+Raid\CombatLog.lua
+Raid\PullLog.lua
+Images\list.lua
+Raid\VisualNote.lua
+Raid\Marks.lua
+Raid\Probe.lua
+Raid\UI\Main.lua
+Raid\UI\Home.lua
+Raid\UI\NoteWindow.lua
+Raid\UI\Notes.lua
+Raid\UI\Invites.lua
+Raid\UI\RaidCheck.lua
+Raid\UI\ReadyWindow.lua
+Raid\UI\PullLog.lua
+Raid\UI\VisualNote.lua
+Raid\UI\Marks.lua
+Raid\UI\Timers.lua
+Raid\UI\Settings.lua
+Raid\UI\Toolbar.lua
+
+SoftRes\Core.lua
+SoftRes\Import.lua
+SoftRes\Rules.lua
+SoftRes\Session.lua
+SoftRes\Controller.lua
+SoftRes\History.lua
+SoftRes\Bridge.lua
+SoftRes\Tooltip.lua
+SoftRes\ImportWindow.lua
+SoftRes\SessionWindow.lua
+SoftRes\ResultsWindow.lua
+SoftRes\Commands.lua
+
+Shell\Shell.lua

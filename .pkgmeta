@@ -1,4 +1,8 @@
-package-as: ArbiterLootCouncil
+package-as: Arbiter
+
+# The folder Arbiter Loot Council had: without it the game would not load that addon's saved data.
+move-folders:
+  Arbiter/Stub/ArbiterLootCouncil: ArbiterLootCouncil
 
 ignore:
   - .luacheckrc
@@ -7,9 +11,6 @@ ignore:
   - docs
   - Tests
   - Tools
-  - ALC_Media
-  - CLAUDE.md
-  - ROADMAP.md
 
 manual-changelog:
   filename: CHANGELOG.md
