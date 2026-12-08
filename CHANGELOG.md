@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1-beta
+**Arbiter is now one addon for both the loot council and the raid tools.** Arbiter Loot Council, Allemano Raid Tools and Arbiter Soft Reserve are all in Arbiter, with one window (`/arbiter`). You no longer need the separate addons.
+
+- **Loot Council or Soft Reserve?** When you become the master looter, or enter a raid instance as the loot master, Arbiter now asks which one you use, or **Not now**.
+- The Loot window then shows only the buttons for your choice (**Start LC** or **Start SR**).
+- Change it during the raid with `/alc lc` or `/alc sr`. `/alc on` shows both, so you can mix boss by boss. The choice is forgotten when you leave the group.
+
 ## 0.9.0-beta
 **Arbiter Loot Council is now Arbiter.** The loot council, soft reserve and the raid tools are one addon with one window.
 

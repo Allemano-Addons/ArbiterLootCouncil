@@ -411,11 +411,20 @@ end
 local function lcColor() return UI.HexColor("45C97E") or c.gold end
 local function modeColor(mode) return (mode and mode.color and UI.HexColor(mode.color)) or UI.HexColor("9B7BFF") or c.gold end
 
-local function layoutRowButtons(row, modes)
+-- The ways to start, by what the loot master chose for this raid (RaidUse): the other modes' buttons, and whether
+-- the normal Loot Council one is left out.
+local function startChoice()
+	local modes, chosen = ALC.GetStartModes(), ALC.RaidUse:GetMode()
+	if chosen == "LC" then return {}, false, #modes > 0 end
+	if chosen == "SR" and ALC.GetStartMode("SR") then return { ALC.GetStartMode("SR") }, true, true end
+	return modes, false, #modes > 0
+end
+
+local function layoutRowButtons(row, modes, noLC, named)
 	local w, h = layoutCompact and 64 or 76, layoutCompact and 24 or 34
 	row.start:SetSize(w, h)
-	row.start:SetLabel(#modes > 0 and L["Start LC"] or L["Start"])
-	row.start:SetTint(#modes > 0 and lcColor() or nil)
+	row.start:SetLabel(named and L["Start LC"] or L["Start"])
+	row.start:SetTint(named and lcColor() or nil)
 	row.modeButtons = row.modeButtons or {}
 	local previous = row.start
 	for i, mode in ipairs(modes) do
@@ -432,11 +441,15 @@ local function layoutRowButtons(row, modes)
 		button:SetLabel(L["Start"] .. " " .. mode.label)
 		button:SetTint(modeColor(mode))
 		button:ClearAllPoints()
-		button:SetPoint("RIGHT", previous, "LEFT", -6, 0)
+		if noLC and i == 1 then
+			button:SetPoint("RIGHT", row.start, "RIGHT", 0, 0) -- takes the place of the Loot Council button
+		else
+			button:SetPoint("RIGHT", previous, "LEFT", -6, 0)
+		end
 		previous = button
 	end
 	for i = #modes + 1, #row.modeButtons do row.modeButtons[i]:Hide() end
-	local reserved = REMOVE_SIZE + 8 + (#modes + 1) * (w + 6) + 10
+	local reserved = REMOVE_SIZE + 8 + (#modes + (noLC and 0 or 1)) * (w + 6) + 10
 	row.name:SetPoint("RIGHT", row, "RIGHT", -reserved, 0)
 	row.sub:SetPoint("RIGHT", row, "RIGHT", -reserved, 0)
 end
@@ -455,13 +468,13 @@ local function winnerText(entry)
 	return string.format("|cff%02x%02x%02x%s|r", math.floor(color[1] * 255 + 0.5), math.floor(color[2] * 255 + 0.5), math.floor(color[3] * 255 + 0.5), name)
 end
 
-local function renderRow(row, entry, sessionActive, isLM, modes, brand)
+local function renderRow(row, entry, sessionActive, isLM, modes, brand, noLC, named)
 	local LootDetection = ALC.LootDetection
 	local status = LootDetection.STATUS
 	local display = LootDetection:GetItemDisplay(entry)
 
 	row.entry, row.entryId = entry, entry.id
-	layoutRowButtons(row, modes)
+	layoutRowButtons(row, modes, noLC, named)
 	row.icon:SetTexture(display.icon or UNKNOWN_ICON)
 	local qc = UI.QualityColor(display.quality)
 	row.iconBorder:SetColor(qc)
@@ -517,7 +530,7 @@ local function renderRow(row, entry, sessionActive, isLM, modes, brand)
 	row.removeBlocked = entry.status == status.TRADE
 	row.remove.text:SetTextColor(c.muted[1], c.muted[2], c.muted[3], row.removeBlocked and 0.35 or 1)
 	if entry.status == status.PENDING then
-		row.start:Show()
+		row.start:SetShown(not noLC)
 		row.start:SetAvailable(isLM and not sessionActive)
 		for i = 1, #modes do
 			row.modeButtons[i]:Show()
@@ -567,7 +580,7 @@ function LootWindow:Refresh()
 	local session = ALC.Sessions:GetSession()
 	local sessionActive = session ~= nil
 	local isLM = ALC.Council:AmLootMaster()
-	local modes = ALC.GetStartModes()
+	local modes, noLC, named = startChoice()
 	local _, brand = UI.SessionBrand(session)
 
 	-- More ways to start a session need more room: wider window, one more button per mode in the footer.
@@ -579,11 +592,13 @@ function LootWindow:Refresh()
 	for i = 1, #self.rows do
 		local row = self.rows[i]
 		local entry = items[offset + i]
-		if entry and i <= shown then renderRow(row, entry, sessionActive, isLM, modes, brand) else row.entry, row.entryId = nil, nil; row:Hide() end
+		if entry and i <= shown then renderRow(row, entry, sessionActive, isLM, modes, brand, noLC, named) else row.entry, row.entryId = nil, nil; row:Hide() end
 	end
 
 	frame.empty:SetShown(count == 0)
-	frame.hint:SetText(sessionActive and (session.finishing and (session.mode and L["All awarded. Close the session when you are done."] or L["All awarded. The session closes by itself."]) or L["In session"]) or "")
+	frame.hint:SetText(sessionActive and (session.finishing and (session.mode and L["All awarded. Close the session when you are done."] or L["All awarded. The session closes by itself."]) or L["In session"])
+		or (isLM and ALC.RaidUse:GetMode() == "LC" and L["Loot Council this raid (/alc on: both)"])
+		or (isLM and ALC.RaidUse:GetMode() == "SR" and L["Soft Reserve this raid (/alc on: both)"]) or "")
 	local finished = 0
 	for _, entry in ipairs(items) do
 		if entry.status == LootDetection.STATUS.AWARDED then finished = finished + 1 end
@@ -592,12 +607,13 @@ function LootWindow:Refresh()
 	frame.clearDone:SetAvailable(finished > 0)
 	frame.cancel:SetAvailable(sessionActive and session.isLM)
 	local waiting = #LootDetection:GetPending()
-	local allLabel = #modes > 0 and L["Start all LC"] or L["Start all"]
+	local allLabel = named and L["Start all LC"] or L["Start all"]
 	frame.startAll:SetLabel(waiting > 1 and string.format("%s (%d)", allLabel, waiting) or allLabel)
 	frame.startAll:SetAvailable(isLM and not sessionActive and waiting > 1)
 	-- With one way to start it keeps its amber frame; with two, neither is picked for you.
-	frame.startAll:SetSelected(#modes == 0)
-	frame.startAll:SetTint(#modes > 0 and lcColor() or nil)
+	frame.startAll:SetSelected(not named)
+	frame.startAll:SetTint(named and lcColor() or nil)
+	frame.startAll:SetShown(not noLC)
 	-- One "Start all" for each way an addon built on ALC added (left of the normal one, the nearest to the corner first).
 	frame.modeAll = frame.modeAll or {}
 	local anchor = nil
@@ -625,7 +641,7 @@ function LootWindow:Refresh()
 	frame.startAll:ClearAllPoints()
 	if anchor then
 		-- The row of buttons: the "Start all" of each mode, then the normal one, then Cancel.
-		frame.startAll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD - min(#modes, 2) * 112, 17)
+		frame.startAll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD - (noLC and 0 or min(#modes, 2) * 112), 17)
 		frame.startAll:SetSize(112, 30)
 	else
 		frame.startAll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD, 17)
@@ -783,6 +799,7 @@ function LootWindow:Init()
 	register(self, "ALC_SESSION_STARTED", refresh)
 	register(self, "ALC_SESSION_ENDED", refresh)
 	register(self, "ALC_COUNCIL_LM_CHANGED", refresh)
+	register(self, "ALC_RAID_USE_CHANGED", refresh)
 	register(self, "ALC_AWARDS_ANNOUNCED", refresh)
 	register(self, "ALC_SETTINGS_CHANGED", function(_, key)
 		if key == "compact" or key == "announceAwards" then LootWindow:Refresh() end

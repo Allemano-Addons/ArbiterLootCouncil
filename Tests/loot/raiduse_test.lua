@@ -118,6 +118,29 @@ return function(check, H)
 	ALC.RaidUse:Forget()
 	check("leaving the group forgets it", ALC.RaidUse:IsActive())
 
+	-- With Soft Reserve there, the box offers Loot Council or Soft Reserve
+	local had = ALC.GetStartMode("SR")
+	ALC.RegisterStartMode({ id = "SR", label = "SR", start = function() return true end })
+	StaticPopupDialogs, shown = {}, {}
+	StaticPopup_Show = function(name) shown[#shown + 1] = name end
+	check("asks which way", ALC.RaidUse:Ask() and shown[1] == "ARBITER_LC_OR_SR")
+	local pick = StaticPopupDialogs.ARBITER_LC_OR_SR
+	pick.OnAccept()
+	check("Loot Council", ALC.RaidUse:IsActive() and ALC.RaidUse:GetMode() == "LC")
+	pick.OnCancel(nil, nil, "clicked")
+	check("Soft Reserve", ALC.RaidUse:IsActive() and ALC.RaidUse:GetMode() == "SR")
+	pick.OnCancel(nil, nil, "timeout")
+	check("closing the box changes nothing", ALC.RaidUse:GetMode() == "SR")
+	pick.OnAlt()
+	check("Not now", not ALC.RaidUse:IsActive() and ALC.RaidUse:GetMode() == nil)
+	H.slash("lc")
+	check("/alc lc", ALC.RaidUse:GetMode() == "LC")
+	H.slash("sr")
+	check("/alc sr", ALC.RaidUse:GetMode() == "SR")
+	H.slash("on")
+	check("/alc on offers both", ALC.RaidUse:IsActive() and ALC.RaidUse:GetMode() == nil)
+	if not had then ALC.UnregisterStartMode("SR") end
+
 	StaticPopupDialogs, StaticPopup_Show, IsInInstance, GetNumLootItems = nil, nil, nil, nil
 	H.inRaid, H.inGroup = false, false
 	H.reload("fresh")

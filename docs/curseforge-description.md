@@ -2,7 +2,7 @@
 
 **Loot council, soft reserve and raid tools in one window, for WoW Forever.** Arbiter is the new name of **Arbiter Loot Council**, with **Arbiter Soft Reserve** and **Allemano Raid Tools** built in.
 
-> **Beta (0.9.0-beta).** Everybody in the raid who should answer or vote needs Arbiter (or Arbiter Loot Council 0.8.1). `/alc versions` shows who has what.
+> **Beta (0.9.1-beta).** Everybody in the raid who should answer or vote needs Arbiter (or Arbiter Loot Council 0.8.1). `/alc versions` shows who has what.
 
 ## Moving over
 
@@ -10,6 +10,8 @@
 - **From Allemano Raid Tools or Arbiter Soft Reserve:** install Arbiter, keep the old addon enabled for the first start, then let Arbiter switch it off. Not moved: key bindings for mouseover marking and your own pictures for visual notes (copy them to `Arbiter\Images`).
 
 ## Loot council
+
+When you become the master looter, Arbiter asks whether you use **Loot Council** or **Soft Reserve** in this raid.
 
 1. The loot master opens a corpse. With auto loot on, Arbiter asks "Loot all?" and puts the items in your bags.
 2. Start a session for one item or all of them.
