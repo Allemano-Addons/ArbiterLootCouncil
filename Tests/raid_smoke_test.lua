@@ -810,6 +810,19 @@ step("joining a group asks for the note", function()
     assert(sent[1] and sent[1].text:find("|NREQ|"), "no request after joining")
     sent = {}
 end)
+step("note text size: own setting, else the general size", function()
+    local W = ART.NoteWindow
+    assert(W.TextSize() == ART.Theme:TextSize(0))
+    ART:SetSetting("noteTextSize", 20)
+    assert(W.TextSize() == 20)
+    local shown = W.IsShown()
+    W.Show()
+    W.Refresh()
+    ART:SetSetting("noteTextSize", 0)
+    assert(W.TextSize() == ART.Theme:TextSize(0))
+    if not shown then W.Hide() end
+end)
+
 step("post in raid chat skips private text", function()
     local before = #chatLines
     Notes.PostToChat("{skull} Onyxia\n\n{p:Whissel Ljud}Whissel: dispel{/p}\nGo")

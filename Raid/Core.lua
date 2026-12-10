@@ -103,6 +103,7 @@ local DEFAULT_SETTINGS = {
     noteAutoShow = true,   -- open the note window when a new raid note arrives
     notePersonal = true,   -- show the personal note under the raid note
     noteAlpha = 0.85,      -- note window background opacity (0 = see-through)
+    noteTextSize = 0,      -- text size of the note itself (0 = the same as the rest)
     autoLog = true,        -- start the combat log in raid instances (CombatLog.lua)
     logDungeons = false,   -- ... and in 5-man dungeons
     advancedLogging = true, -- switch on advanced combat logging with it (Warcraft Logs)

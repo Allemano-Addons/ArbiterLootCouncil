@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.3-beta
+- **Choose the text size of your notes.** The **Text size** slider at the top of the Notes page changes the note window and the preview. Everybody picks their own.
+
 ## 0.9.2-beta
 - **Note categories.** Make a category such as "Hyjal Summit" with **New category** and add a note per boss with the **+** on its line. Click a category to fold it, right-click it to rename, export or delete it.
 - **Drag and drop notes** to change their order, move them into a category or take them out of it.

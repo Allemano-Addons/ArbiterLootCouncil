@@ -20,6 +20,18 @@ local function savePosition()
     s.w, s.h = floor(frame:GetWidth() + 0.5), floor(frame:GetHeight() + 0.5)
 end
 
+NoteWindow.MIN_TEXT, NoteWindow.MAX_TEXT = 9, 30
+
+-- The size of the note's text (here and in the preview on the Notes page).
+function NoteWindow.TextSize()
+    local size = ART.db.settings.noteTextSize or 0
+    return size > 0 and size or Theme:TextSize(0)
+end
+
+function NoteWindow.SetNoteFont(fs)
+    fs:SetFont(Theme:FontPath(), NoteWindow.TextSize(), "")
+end
+
 local function layout()
     if not frame then return end
     local width = max(40, frame.scroll:GetWidth() - 4)
@@ -43,6 +55,8 @@ end
 
 function NoteWindow.Refresh()
     if not frame then return end
+    NoteWindow.SetNoteFont(frame.raidText)
+    NoteWindow.SetNoteFont(frame.personalText)
     local a = ART.Notes.Active()
     if a then
         frame.title:SetText(a.title ~= "" and a.title or "Note")
@@ -226,7 +240,10 @@ function NoteWindow.IsShown() return frame ~= nil and frame:IsShown() end
 
 ART.Notes.OnChange(function() if frame and frame:IsShown() then NoteWindow.Refresh() end end)
 ART:OnSettingChanged(function(key)
-    if key == "notePersonal" or key == "accent" or key == "useClassColor" then NoteWindow.Refresh() end
+    if key == "notePersonal" or key == "accent" or key == "useClassColor" or key == "noteTextSize"
+        or key == "font" or key == "textSize" then
+        NoteWindow.Refresh()
+    end
     if key == "noteAlpha" and frame then applyAlpha() end
 end)
 ART:OnReady(function() if saved().shown then NoteWindow.Show() end end)
