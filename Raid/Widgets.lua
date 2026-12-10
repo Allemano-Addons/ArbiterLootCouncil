@@ -986,6 +986,45 @@ function W.Confirm(text, yesLabel, onYes)
     dialog:Show()
 end
 
+-- A box that asks for one line of text; onDone(text) on OK or Enter.
+local prompt
+function W.Prompt(title, value, onDone)
+    closeAll()
+    if prompt then prompt:Hide() end
+    if not prompt then
+        prompt = CreateFrame("Frame", nil, UIParent)
+        prompt:SetFrameStrata("FULLSCREEN_DIALOG")
+        prompt:SetSize(300, 118)
+        prompt:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+        prompt:EnableMouse(true)
+        prompt.bg = W.Fill(prompt, "field", 0.98)
+        prompt.bg:SetAllPoints()
+        W.Panel(prompt, prompt.bg, W.Border(prompt, "line"), Theme.radius.control)
+        prompt.title = W.Text(prompt, 0, "text")
+        prompt.title:SetPoint("TOP", 0, -14)
+        prompt.input = W.EditBox(prompt, "Name", 28)
+        prompt.input:SetPoint("TOPLEFT", 16, -38)
+        prompt.input:SetPoint("TOPRIGHT", -16, -38)
+        prompt.input:SetMaxLetters(60)
+        prompt.ok = W.Button(prompt, "OK", "accent", function() prompt.done() end, 26)
+        prompt.ok:SetPoint("BOTTOMRIGHT", prompt, "BOTTOM", -4, 12)
+        local cancel = W.Button(prompt, "Cancel", nil, function() prompt:Hide() end, 26)
+        cancel:SetPoint("BOTTOMLEFT", prompt, "BOTTOM", 4, 12)
+        prompt.input:SetScript("OnEnterPressed", function() prompt.done() end)
+        prompt.input:SetScript("OnEscapePressed", function() prompt:Hide() end)
+    end
+    function prompt.done()
+        local text = prompt.input:GetText()
+        prompt:Hide()
+        ART:Call("prompt", onDone, text)
+    end
+    prompt.title:SetText(title)
+    prompt.input:SetText(value or "")
+    prompt:Show()
+    prompt.input:SetFocus()
+    return prompt
+end
+
 -- Reused frames.
 function W.Pool(create, reset)
     local pool = { free = {}, active = {} }

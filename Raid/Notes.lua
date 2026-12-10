@@ -48,14 +48,138 @@ function Notes.Select(id)
     changed()
 end
 
-function Notes.New(title)
+function Notes.New(title, category)
     local d = db()
-    local n = { id = d.nextId, title = title or ("Note " .. d.nextId), text = "", updated = time() }
+    local c = category and Notes.Category(category)
+    if c then c.collapsed = nil end
+    local n = { id = d.nextId, title = title or ("Note " .. d.nextId), text = "", updated = time(), category = c and c.id }
     d.nextId = d.nextId + 1
     tinsert(d.list, 1, n)
     d.selected = n.id
     changed()
     return n
+end
+
+-- ---------------------------------------------------------------------------
+-- Categories: a name such as "Hyjal Summit" with its own notes, for example one per boss.
+-- A note without one is loose.
+-- ---------------------------------------------------------------------------
+
+function Notes.Categories() return db().categories end
+
+function Notes.Category(id)
+    for _, c in ipairs(db().categories) do if c.id == id then return c end end
+end
+
+local function cleanName(name)
+    name = tostring(name or ""):match("^%s*(.-)%s*$")
+    if name ~= "" then return name:sub(1, 60) end
+end
+
+-- Returns the new category, or nil for an empty name.
+function Notes.NewCategory(name)
+    name = cleanName(name)
+    if not name then return nil end
+    local d = db()
+    local c = { id = d.nextCategory, name = name }
+    d.nextCategory = d.nextCategory + 1
+    tinsert(d.categories, c)
+    changed()
+    return c
+end
+
+function Notes.RenameCategory(id, name)
+    local c, new = Notes.Category(id), cleanName(name)
+    if not (c and new) then return false end
+    c.name = new
+    changed()
+    return true
+end
+
+-- The category goes, its notes stay (loose).
+function Notes.DeleteCategory(id)
+    local categories = db().categories
+    for i, c in ipairs(categories) do
+        if c.id == id then
+            tremove(categories, i)
+            break
+        end
+    end
+    for _, n in ipairs(db().list) do
+        if n.category == id then n.category = nil end
+    end
+    changed()
+end
+
+-- Moves a note into a category, or out of it (category nil).
+function Notes.SetCategory(noteId, category)
+    local n = Notes.Get(noteId)
+    if not n then return end
+    local c = category and Notes.Category(category)
+    if c then c.collapsed = nil end
+    n.category = c and c.id
+    changed()
+end
+
+-- Drag and drop: moves a note into a category (nil = loose). With `target` (another note there) it
+-- lands just above it, or just below with `after`; without, it goes last.
+function Notes.Move(id, category, target, after)
+    local n = Notes.Get(id)
+    if not n or id == target then return end
+    local c = category and Notes.Category(category)
+    local list = db().list
+    for i, other in ipairs(list) do
+        if other == n then
+            tremove(list, i)
+            break
+        end
+    end
+    n.category = c and c.id
+    if c then c.collapsed = nil end
+    -- Entries() shows a category's notes from the end of the list to the start, loose ones the other way.
+    local at = c and 1 or (#list + 1)
+    for i, other in ipairs(list) do
+        if other.id == target then
+            local below = after and true or false
+            if c then below = not below end
+            at = below and i + 1 or i
+            break
+        end
+    end
+    tinsert(list, at, n)
+    changed()
+end
+
+function Notes.ToggleCategory(id)
+    local c = Notes.Category(id)
+    if not c then return end
+    c.collapsed = not c.collapsed or nil
+    changed()
+end
+
+-- The list as it is shown: the loose notes (newest first), then each category followed by its notes
+-- unless it is folded. Notes in a category are in the order they were made (so bosses stay in order)
+-- until they are dragged elsewhere.
+-- Each entry is { note = n, indent = bool } or { category = c, count = number }.
+function Notes.Entries()
+    local out, inside = {}, {}
+    for _, n in ipairs(db().list) do
+        if n.category and Notes.Category(n.category) then
+            local group = inside[n.category] or {}
+            inside[n.category] = group
+            tinsert(group, 1, n)
+        else
+            out[#out + 1] = { note = n }
+        end
+    end
+    for _, c in ipairs(db().categories) do
+        local group = inside[c.id] or {}
+        out[#out + 1] = { category = c, count = #group }
+        if not c.collapsed then
+            for _, n in ipairs(group) do out[#out + 1] = { note = n, indent = true } end
+        end
+    end
+    return out
 end
 
 function Notes.Delete(id)
@@ -110,6 +234,145 @@ end
 -- The text without its color tags.
 function Notes.StripColors(text)
     return (text:gsub("{/?%a+}", function(tag) if colorTag(tag) then return "" end end))
+end
+
+local ICON_WORDS = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
+
+-- A note as ordinary text, for Discord and the like: colors removed, raid icons as [Skull],
+-- a line for certain players marked with their names.
+function Notes.Plain(text)
+    text = Notes.StripColors(text)
+    text = text:gsub("{[pP]:([^}]*)}", "[%1] "):gsub("{/[pP]}", "")
+    return (text:gsub("{(%w+)}", function(word)
+        local lower = strlower(word)
+        for i, name in ipairs(ICON_WORDS) do
+            if lower == "rt" .. i or lower == strlower(name) then return "[" .. name .. "]" end
+        end
+    end))
+end
+
+-- What the export box shows: the notes (each { title, text }) with their titles. With `plain` the codes
+-- are turned into ordinary text, else the text can be pasted back into a note as it is.
+function Notes.Export(notes, plain)
+    local parts = {}
+    for _, n in ipairs(notes) do
+        local text = plain and Notes.Plain(n.text) or n.text
+        local title = n.title ~= "" and n.title or "(untitled)"
+        parts[#parts + 1] = #notes > 1 and ("== " .. title .. " ==\n" .. text) or (title .. "\n\n" .. text)
+    end
+    return table.concat(parts, "\n\n")
+end
+
+-- ---------------------------------------------------------------------------
+-- A category, or everything, as text that Notes.Import reads back:
+--   ## Category: Hyjal Summit
+--   == Rage Winterchill ==
+--   the note...
+-- Notes before the first category line are loose.
+-- ---------------------------------------------------------------------------
+
+local CATEGORY_LINE = "## Category: "
+
+local function block(n, plain)
+    local title = n.title ~= "" and n.title or "(untitled)"
+    return "== " .. title .. " ==\n" .. (plain and Notes.Plain(n.text) or n.text)
+end
+
+function Notes.ExportCategory(id, plain)
+    local c = Notes.Category(id)
+    if not c then return "" end
+    local parts = { CATEGORY_LINE .. c.name }
+    local list = db().list
+    for i = #list, 1, -1 do -- the order they are shown in
+        if list[i].category == id then parts[#parts + 1] = block(list[i], plain) end
+    end
+    return table.concat(parts, "\n\n")
+end
+
+function Notes.ExportAll(plain)
+    local parts = {}
+    for _, n in ipairs(db().list) do
+        if not (n.category and Notes.Category(n.category)) then parts[#parts + 1] = block(n, plain) end
+    end
+    for _, c in ipairs(db().categories) do parts[#parts + 1] = Notes.ExportCategory(c.id, plain) end
+    return table.concat(parts, "\n\n")
+end
+
+-- Reads exported text: { loose = { { title, text } }, categories = { { name, notes = {...} } }, count = notes }.
+-- Text without any of the marker lines is one note, its first line the title. nil when there is nothing.
+function Notes.Parse(text)
+    text = tostring(text or ""):gsub("\r\n?", "\n"):match("^%s*(.-)%s*$")
+    if text == "" then return nil end
+    local found = { loose = {}, categories = {}, count = 0 }
+    local category, note, lines
+    local function finish()
+        if note then note.text = table.concat(lines, "\n"):gsub("%s+$", "") end
+        note = nil
+    end
+    local function start(title)
+        finish()
+        note, lines = { title = title == "(untitled)" and "" or title:sub(1, 60) }, {}
+        local into = category and category.notes or found.loose
+        into[#into + 1] = note
+        found.count = found.count + 1
+    end
+    for line in (text .. "\n"):gmatch("(.-)\n") do
+        local name = line:sub(1, #CATEGORY_LINE) == CATEGORY_LINE and cleanName(line:sub(#CATEGORY_LINE + 1))
+        local title = line:match("^== (.-) ==%s*$")
+        if name then
+            finish()
+            category = { name = name, notes = {} }
+            found.categories[#found.categories + 1] = category
+        elseif title then
+            start(title)
+        elseif note then
+            lines[#lines + 1] = line
+        end
+    end
+    finish()
+    if found.count == 0 and #found.categories == 0 then
+        local title, rest = text:match("^([^\n]*)\n*(.*)$")
+        found.loose[1] = { title = title:sub(1, 60), text = rest }
+        found.count = 1
+    end
+    return found
+end
+
+-- Adds what the text holds. Nothing is overwritten: a category whose name is taken gets a number.
+-- Returns the number of notes and of categories added.
+function Notes.Import(text)
+    local found = Notes.Parse(text)
+    if not found then return 0, 0 end
+    local d = db()
+    local first
+    local function add(entry, category)
+        local n = { id = d.nextId, title = entry.title, text = entry.text:sub(1, Notes.MAX_LETTERS), updated = time(), category = category }
+        d.nextId = d.nextId + 1
+        tinsert(d.list, 1, n)
+        return n
+    end
+    -- Loose notes are shown newest first, so the last one goes in first.
+    for i = #found.loose, 1, -1 do first = add(found.loose[i]) end
+    for _, group in ipairs(found.categories) do
+        local name, number = group.name, 1
+        local function taken()
+            for _, c in ipairs(d.categories) do if c.name == name then return true end end
+        end
+        while taken() do
+            number = number + 1
+            name = group.name .. " (" .. number .. ")"
+        end
+        local c = { id = d.nextCategory, name = name }
+        d.nextCategory = d.nextCategory + 1
+        tinsert(d.categories, c)
+        for _, entry in ipairs(group.notes) do
+            local n = add(entry, c.id)
+            first = first or n
+        end
+    end
+    if first then d.selected = first.id end
+    changed()
+    return found.count, #found.categories
 end
 
 -- The color still open at the end of text, or nil.

@@ -99,8 +99,103 @@ Main.RegisterPage("notes", function(page)
 
     local mode = "raid"
     local refresh
+
+    -- The export box: the text selected, ready for Ctrl+C. `one(plain)` returns the text; with `all(plain)`
+    -- there is also a choice of every raid note.
+    local box
+    local function showExport(one, all)
+        if not box then
+            box = CreateFrame("Frame", nil, page)
+            box:SetPoint("TOPLEFT", PAD, -56)
+            box:SetPoint("BOTTOMRIGHT", -PAD, 20)
+            box:SetFrameLevel(page:GetFrameLevel() + 40)
+            box:EnableMouse(true)
+            box.bg = W.Fill(box, "window", 1)
+            box.bg:SetAllPoints()
+            W.Panel(box, box.bg, W.Border(box, "line"), Theme.radius.control)
+            local hint = W.Text(box, -1, "textDim")
+            hint:SetPoint("BOTTOMLEFT", 12, 16)
+            hint:SetText("Ctrl+C copies the selected text.")
+            local close = W.Button(box, "Close", nil, function() box:Hide() end)
+            close:SetPoint("BOTTOMRIGHT", -12, 10)
+            box.text = W.MultiEdit(box, function() box.fill() end, 100000) -- typing puts the export back
+            box.text:SetPoint("TOPLEFT", 12, -44)
+            box.text:SetPoint("BOTTOMRIGHT", -12, 44)
+            box.which = W.Segment(box, { { value = "one", label = "This note" }, { value = "all", label = "All notes" } },
+                function(v) box.scope = v; box.fill() end)
+            box.which:SetPoint("TOPLEFT", 12, -10)
+            box.plain = W.Toggle(box, function(on) box.isPlain = on; box.fill() end)
+            box.plain:SetPoint("TOPRIGHT", -12, -12)
+            local label = W.Text(box, -1, "textDim")
+            label:SetPoint("RIGHT", box.plain, "LEFT", -8, 0)
+            label:SetText("Plain text (for Discord)")
+        end
+        function box.fill()
+            local make = box.scope == "all" and all or one
+            box.text.edit:SetText(make(box.isPlain))
+            box.text.edit:SetFocus()
+            box.text.edit:HighlightText()
+        end
+        box.scope = "one"
+        box.which:Set("one")
+        box.which:SetShown(all ~= nil)
+        box.plain:Set(box.isPlain and true or false)
+        box:Show()
+        box.fill()
+    end
+    -- The import box: paste what Export gave (a category, all notes or one note).
+    local importer
+    local function showImport()
+        if box then box:Hide() end
+        if not importer then
+            importer = CreateFrame("Frame", nil, page)
+            importer:SetPoint("TOPLEFT", PAD, -56)
+            importer:SetPoint("BOTTOMRIGHT", -PAD, 20)
+            importer:SetFrameLevel(page:GetFrameLevel() + 40)
+            importer:EnableMouse(true)
+            importer.bg = W.Fill(importer, "window", 1)
+            importer.bg:SetAllPoints()
+            W.Panel(importer, importer.bg, W.Border(importer, "line"), Theme.radius.control)
+            local head = W.Text(importer, 0, "text")
+            head:SetPoint("TOPLEFT", 12, -16)
+            head:SetText("Paste exported notes below (Ctrl+V).")
+            local found = W.Text(importer, -1, "textDim")
+            found:SetPoint("BOTTOMLEFT", 12, 16)
+            local go = W.Button(importer, "Import", "accent", function()
+                local notes, categories = Notes.Import(importer.text.edit:GetText())
+                if notes + categories > 0 then
+                    importer:Hide()
+                    ART:Print(("Imported %d note%s."):format(notes, notes == 1 and "" or "s"))
+                end
+            end)
+            go:SetPoint("BOTTOMRIGHT", -12, 10)
+            local cancel = W.Button(importer, "Cancel", nil, function() importer:Hide() end)
+            cancel:SetPoint("RIGHT", go, "LEFT", -10, 0)
+            function importer.check(text)
+                local p = Notes.Parse(text)
+                if p then
+                    local c = #p.categories
+                    found:SetText(("Found %d note%s%s."):format(p.count, p.count == 1 and "" or "s",
+                        c > 0 and (" in %d categor%s"):format(c, c == 1 and "y" or "ies") or ""))
+                else
+                    found:SetText("")
+                end
+                go:SetDisabled(not p and "Paste something first." or nil)
+            end
+            importer.text = W.MultiEdit(importer, function(text) importer.check(text) end, 100000)
+            importer.text:SetPoint("TOPLEFT", 12, -44)
+            importer.text:SetPoint("BOTTOMRIGHT", -12, 44)
+        end
+        importer.text.edit:SetText("")
+        importer.check("")
+        importer:Show()
+        importer.text.edit:SetFocus()
+    end
+
     local tabs = W.Segment(page, { { value = "raid", label = "Raid notes" }, { value = "personal", label = "Personal note" } },
         function(v)
+            if box then box:Hide() end
+            if importer then importer:Hide() end
             mode = v
             refresh()
         end)
@@ -125,21 +220,120 @@ Main.RegisterPage("notes", function(page)
     alphaLabel:SetText("Background")
 
     -- Raid notes: list ------------------------------------------------------------
+    local function askCategory()
+        W.Prompt("New category", "", function(name) Notes.NewCategory(name) end)
+    end
     local newBtn = W.Button(raidView, "New note", nil, function()
-        Notes.New()
+        local selected = Notes.Selected()
+        Notes.New(nil, selected and selected.category) -- beside the note you are on
     end, 26)
     newBtn:SetPoint("TOPLEFT", PAD, 0)
-    newBtn:SetWidth(LIST_W)
+    newBtn:SetWidth((LIST_W - 6) * 0.45)
+    local newCategory = W.Button(raidView, "New category", nil, askCategory, 26)
+    newCategory:SetPoint("LEFT", newBtn, "RIGHT", 6, 0)
+    newCategory:SetWidth((LIST_W - 6) * 0.55)
 
     local list = CreateFrame("Frame", nil, raidView)
     list:SetPoint("TOPLEFT", newBtn, "BOTTOMLEFT", 0, -8)
-    list:SetPoint("BOTTOM", 0, 20)
+    list:SetPoint("BOTTOM", 0, 54)
     list:SetWidth(LIST_W)
+    local importBtn = W.Button(raidView, "Import notes", nil, function() showImport() end, 26)
+    importBtn:SetPoint("BOTTOMLEFT", PAD, 20)
+    importBtn:SetWidth(LIST_W)
     list.bg = W.Fill(list, "field", 1)
     list.bg:SetAllPoints()
     W.Panel(list, list.bg, W.Border(list, "line"), Theme.radius.control)
     local offset = 0
     local rows = {}
+
+    local function askDelete(id)
+        local n = Notes.Get(id)
+        if not n then return end
+        W.Confirm(("Delete the note \"%s\"?"):format(n.title ~= "" and n.title or "(untitled)"), "Delete",
+            function() Notes.Delete(id) end)
+    end
+
+    -- Drag and drop: a note is dragged onto a category, or above or below another note. Dropped on the
+    -- empty part of the list it leaves its category.
+    local dragged -- id of the note on the mouse
+    local ghost, line
+
+    local function dropTarget()
+        if not list:IsMouseOver() then return nil end
+        for _, r in ipairs(rows) do
+            if r:IsShown() and r:IsMouseOver() then
+                if r.categoryId then return { row = r, category = r.categoryId } end
+                local n = Notes.Get(r.id)
+                if not n then return nil end
+                local _, y = GetCursorPosition()
+                local _, middle = r:GetCenter()
+                local after = middle ~= nil and y / r:GetEffectiveScale() < middle
+                return { row = r, category = n.category, note = n.id, after = after }
+            end
+        end
+        return {}
+    end
+
+    local function follow()
+        local x, y = GetCursorPosition()
+        local scale = UIParent:GetEffectiveScale()
+        ghost:ClearAllPoints()
+        ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x / scale + 14, y / scale)
+        local t = dropTarget()
+        line:ClearAllPoints()
+        if not (t and t.row) then
+            line:Hide()
+            return
+        end
+        if t.note then
+            line:SetHeight(2)
+            local edge = t.after and "BOTTOM" or "TOP"
+            line:SetPoint(edge .. "LEFT", t.row, edge .. "LEFT")
+            line:SetPoint(edge .. "RIGHT", t.row, edge .. "RIGHT")
+            line:SetAlpha(1)
+        else -- onto a category: the whole line lights up
+            line:SetAllPoints(t.row)
+            line:SetAlpha(0.3)
+        end
+        line:Show()
+    end
+
+    local function startDrag(id)
+        local n = Notes.Get(id)
+        if not n then return end
+        if not ghost then
+            ghost = CreateFrame("Frame", nil, UIParent)
+            ghost:SetFrameStrata("TOOLTIP")
+            ghost:SetSize(160, 24)
+            ghost.bg = W.Fill(ghost, "selected", 1)
+            ghost.bg:SetAllPoints()
+            ghost.text = W.Text(ghost, -1, "text")
+            ghost.text:SetPoint("LEFT", 8, 0)
+            ghost.text:SetPoint("RIGHT", -8, 0)
+            ghost:SetScript("OnUpdate", follow)
+            local over = CreateFrame("Frame", nil, list)
+            over:SetAllPoints()
+            over:SetFrameLevel(list:GetFrameLevel() + 20)
+            line = over:CreateTexture(nil, "OVERLAY")
+            W.OnAccent(function(cr, cg, cb) line:SetColorTexture(cr, cg, cb, 1) end)
+        end
+        dragged = id
+        ghost.text:SetText(n.title ~= "" and n.title or "(untitled)")
+        ghost:Show()
+        follow()
+    end
+
+    local function stopDrag(drop)
+        local id = dragged
+        if not id then return end
+        dragged = nil
+        local t = drop and dropTarget()
+        ghost:Hide()
+        line:Hide()
+        if t then Notes.Move(id, t.category, t.note, t.after) end
+    end
+    list:SetScript("OnHide", function() stopDrag(false) end)
+
     local function row(i)
         if rows[i] then return rows[i] end
         local r = CreateFrame("Button", nil, list)
@@ -160,13 +354,55 @@ Main.RegisterPage("notes", function(page)
         r.sub = W.Text(r, -2, "textFaint")
         r.sub:SetPoint("TOPLEFT", r.title, "BOTTOMLEFT", 0, -4)
         W.Line(r, "bottom", "line")
-        r:SetScript("OnClick", function(self) Notes.Select(self.id) end)
+        -- On a category line: a note straight into it.
+        r.add = W.Button(r, "+", nil, function() Notes.New(nil, r.categoryId) end, 22)
+        r.add:SetWidth(24)
+        r.add:SetPoint("RIGHT", -6, 0)
+        r.add.tooltip = "New note in this category"
+        r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        r:RegisterForDrag("LeftButton")
+        r:SetScript("OnDragStart", function(self)
+            if not self.categoryId then ART:Call("note drag", startDrag, self.id) end
+        end)
+        r:SetScript("OnDragStop", function() ART:Call("note drop", stopDrag, true) end)
+        r:SetScript("OnClick", function(self, button)
+            if not self.categoryId and button == "RightButton" then
+                local id = self.id
+                local n = Notes.Get(id)
+                if not n then return end
+                W.OpenMenu({
+                    { text = n.title ~= "" and n.title or "(untitled)", title = true },
+                    { text = "Delete note", danger = true, onClick = function() askDelete(id) end },
+                })
+            elseif not self.categoryId then
+                Notes.Select(self.id)
+            elseif button == "RightButton" then
+                local c = Notes.Category(self.categoryId)
+                if not c then return end
+                W.OpenMenu({
+                    { text = c.name, title = true },
+                    { text = "New note", onClick = function() Notes.New(nil, c.id) end },
+                    { text = "Rename", onClick = function()
+                        W.Prompt("Rename category", c.name, function(name) Notes.RenameCategory(c.id, name) end)
+                    end },
+                    { text = "Export category", onClick = function()
+                        showExport(function(plain) return Notes.ExportCategory(c.id, plain) end)
+                    end },
+                    { text = "Delete category", danger = true, onClick = function()
+                        W.Confirm(("Delete the category \"%s\"? Its notes are kept."):format(c.name), "Delete",
+                            function() Notes.DeleteCategory(c.id) end)
+                    end },
+                })
+            else
+                Notes.ToggleCategory(self.categoryId)
+            end
+        end)
         rows[i] = r
         return r
     end
     list:EnableMouseWheel(true)
     list:SetScript("OnMouseWheel", function(_, delta)
-        offset = max(0, min(#Notes.List() - 1, offset - delta))
+        offset = max(0, min(#Notes.Entries() - 1, offset - delta))
         refresh()
     end)
 
@@ -178,12 +414,21 @@ Main.RegisterPage("notes", function(page)
     local current -- the note being edited
     local title = W.EditBox(editor, "Title", 28)
     title:SetPoint("TOPLEFT")
-    title:SetPoint("TOPRIGHT")
+    title:SetPoint("TOPRIGHT", -158, 0)
     title:SetMaxLetters(60)
+
+    local categoryDrop = W.Dropdown(editor, 150, function()
+        local opts = { { value = 0, label = "No category" } }
+        for _, c in ipairs(Notes.Categories()) do opts[#opts + 1] = { value = c.id, label = c.name } end
+        return opts
+    end, function(value)
+        if current then Notes.SetCategory(current.id, value ~= 0 and value or nil) end
+    end)
+    categoryDrop:SetPoint("TOPRIGHT", 0, -1)
 
     local toolbar = CreateFrame("Frame", nil, editor)
     toolbar:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-    toolbar:SetPoint("TOPRIGHT", title, "BOTTOMRIGHT", 0, -8)
+    toolbar:SetPoint("TOPRIGHT", editor, "TOPRIGHT", 0, -36)
     toolbar:SetHeight(26)
 
     local showPreview
@@ -279,11 +524,15 @@ Main.RegisterPage("notes", function(page)
     end)
     post:SetPoint("RIGHT", send, "LEFT", -10, 0)
     local delete = W.Button(editor, "Delete", nil, function()
-        if current then
-            W.Confirm(("Delete the note \"%s\"?"):format(current.title), "Delete", function() Notes.Delete(current.id) end)
-        end
+        if current then askDelete(current.id) end
     end)
     delete:SetPoint("RIGHT", post, "LEFT", -10, 0)
+    local export = W.Button(editor, "Export", nil, function()
+        if current then
+            showExport(function(plain) return Notes.Export({ current }, plain) end, Notes.ExportAll)
+        end
+    end)
+    export:SetPoint("RIGHT", delete, "LEFT", -10, 0)
 
     local empty = W.Text(raidView, 0, "textDim")
     empty:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, -4)
@@ -298,6 +547,10 @@ Main.RegisterPage("notes", function(page)
     local pLabel = W.Text(personalView, -1, "textDim")
     pLabel:SetPoint("RIGHT", pToggle, "LEFT", -8, 0)
     pLabel:SetText("Show in note window")
+    local pExport = W.Button(personalView, "Export", nil, function()
+        showExport(function(plain) return Notes.Export({ { title = "Personal note", text = Notes.Personal() } }, plain) end)
+    end, 22)
+    pExport:SetPoint("RIGHT", pLabel, "LEFT", -12, 0)
     local personal = W.MultiEdit(personalView, function(text)
         Notes.SetPersonal(text)
         ART.NoteWindow.Refresh()
@@ -330,22 +583,33 @@ Main.RegisterPage("notes", function(page)
             pToggle:Set(ART.db.settings.notePersonal)
             return
         end
-        local all = Notes.List()
+        local all = Notes.Entries()
         offset = max(0, min(offset, #all - 1))
         local visible = max(1, floor((list:GetHeight() - 2) / ROW_H))
         local selected = Notes.Selected()
         for i = 1, max(visible, #rows) do
-            local n = i <= visible and all[offset + i]
-            local r = (n or rows[i]) and row(i)
+            local entry = i <= visible and all[offset + i]
+            local r = (entry or rows[i]) and row(i)
             if r then
-                r:SetShown(n and true or false)
-                if n then
-                    r.id = n.id
-                    r.title:SetText(n.title ~= "" and n.title or "(untitled)")
-                    r.sub:SetText(date("%d/%m %H:%M", n.updated or time()))
-                    local on = selected and selected.id == n.id
-                    r.bg:SetShown(on)
-                    r.mark:SetShown(on)
+                r:SetShown(entry and true or false)
+                if entry then
+                    local n, c = entry.note, entry.category
+                    r.id, r.categoryId = n and n.id, c and c.id
+                    r.title:SetPoint("TOPLEFT", entry.indent and 26 or 12, -7)
+                    r.title:SetPoint("RIGHT", c and -36 or -8, 0)
+                    if c then
+                        r.title:SetText((c.collapsed and "+ " or "- ") .. c.name)
+                        r.title:SetTextColor(Theme:Accent())
+                        r.sub:SetText(entry.count == 1 and "1 note" or (entry.count .. " notes"))
+                    else
+                        r.title:SetText(n.title ~= "" and n.title or "(untitled)")
+                        r.title:SetTextColor(Theme:Color("text"))
+                        r.sub:SetText(date("%d/%m %H:%M", n.updated or time()))
+                    end
+                    r.add:SetShown(c ~= nil)
+                    local on = n and selected and selected.id == n.id
+                    r.bg:SetShown(on and true or false)
+                    r.mark:SetShown(on and true or false)
                 end
             end
         end
@@ -357,6 +621,7 @@ Main.RegisterPage("notes", function(page)
             title.placeholder:SetShown(title:GetText() == "" and not title:HasFocus())
         end
         editor:SetShown(current ~= nil)
+        categoryDrop:Set(current and current.category or 0)
         showPreview()
         empty:SetShown(current == nil)
         status:SetText(statusText())

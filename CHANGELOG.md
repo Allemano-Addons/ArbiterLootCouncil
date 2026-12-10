@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.2-beta
+- **Note categories.** Make a category such as "Hyjal Summit" with **New category** and add a note per boss with the **+** on its line. Click a category to fold it, right-click it to rename, export or delete it.
+- **Drag and drop notes** to change their order, move them into a category or take them out of it.
+- **Delete a note from the list** by right-clicking it.
+- **Export notes.** **Export** gives one note or all of them as text to copy, as plain text for Discord if you like. Right-click a category to export just that one.
+- **Import notes.** **Import notes** under the list takes the exported text, a whole category included. Nothing is overwritten.
+- **Loot is listed when you have it.** An item appears in the Loot window once it is in your bags, not as soon as the corpse is opened.
+
 ## 0.9.1-beta
 **Arbiter is now one addon for both the loot council and the raid tools.** Arbiter Loot Council, Allemano Raid Tools and Arbiter Soft Reserve are all in Arbiter, with one window (`/arbiter`). You no longer need the separate addons.
 

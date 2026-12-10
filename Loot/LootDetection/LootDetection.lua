@@ -1,7 +1,8 @@
 -- LootDetection: the loot master's list of items to hand out (the "loot window" data).
 --
--- Items arrive from loot windows (only while grouped and loot master), from
--- `/alc add`, and from sessions started by hand. Each item has a status:
+-- Items from a corpse arrive when they are in our bags (only while grouped and loot
+-- master), not when the corpse is opened. Others come from `/alc add` and from
+-- sessions started by hand. Each item has a status:
 --   pending   waiting for a session
 --   session   a session is running for it
 --   awarded   handed out
@@ -620,22 +621,73 @@ function LootDetection:OfferToTake(wanted, count)
 	end
 end
 
--- Offers the items of the open corpse that are still waiting in the list, also the second time it is opened.
-function LootDetection:OfferWaiting(onCorpse)
-	if not ALC.Settings:GetAutoLoot() then return end
-	local waiting = {}
-	for _, entry in ipairs(store.items) do
-		if entry.status == STATUS.PENDING then waiting[entry.itemID] = (waiting[entry.itemID] or 0) + 1 end
+-- What is on a corpse waits here until it shows up in our bags.
+local awaiting = {} -- { key, itemString, itemID, quality, quantity, boss, expires }, in loot order
+local have = {}     -- itemID -> how many we had when last looked
+local AFTER_CLOSE = 5 -- seconds a closed corpse's items are still expected (the bags update late)
+
+-- How many of an item are in the bags. Replaceable in tests.
+function LootDetection.CountItem(itemID)
+	local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+	return count and count(itemID) or 0
+end
+
+local function isAwaited(itemID)
+	for _, item in ipairs(awaiting) do
+		if item.itemID == itemID then return true end
 	end
-	local wanted, count = {}, 0
-	for itemID, here in pairs(onCorpse) do
-		local n = math.min(here, waiting[itemID] or 0)
-		if n > 0 then
-			wanted[itemID] = n
-			count = count + n
+	return false
+end
+
+local function expect(item)
+	for i, other in ipairs(awaiting) do
+		if other.key == item.key then
+			awaiting[i] = item -- the same corpse opened again
+			return
 		end
 	end
-	if count > 0 then self:OfferToTake(wanted, count) end
+	if not isAwaited(item.itemID) then have[item.itemID] = LootDetection.CountItem(item.itemID) end
+	awaiting[#awaiting + 1] = item
+end
+
+-- The bags changed: what we were waiting for and now have goes in the list.
+function LootDetection:OnBagsChanged()
+	if #awaiting == 0 then return end
+	local now, gained = GetTime(), {}
+	for _, item in ipairs(awaiting) do
+		local id = item.itemID
+		if gained[id] == nil then
+			local count = LootDetection.CountItem(id)
+			gained[id] = count - (have[id] or count)
+			have[id] = count
+		end
+	end
+	local arrived, kept = {}, {}
+	for _, item in ipairs(awaiting) do
+		local expired = item.expires and now > item.expires -- left on the corpse
+		if not expired and gained[item.itemID] > 0 then
+			gained[item.itemID] = gained[item.itemID] - item.quantity
+			arrived[#arrived + 1] = item
+		elseif not expired then
+			kept[#kept + 1] = item
+		end
+	end
+	awaiting = kept
+	if #arrived == 0 then return end
+
+	if allFinished() then removeWhere(function() return true end) end
+	store.boss = arrived[#arrived].boss
+	for _, item in ipairs(arrived) do
+		newEntry(item.itemString, item.itemID, item.quality, "loot")
+	end
+	Debug:Log("LootDetection", "%d looted item(s) added from %s", #arrived, tostring(store.boss))
+	changed()
+	ALC.Events:Fire("ALC_LOOT_ADDED", #arrived)
+end
+
+function LootDetection:OnLootClosed()
+	local expires = GetTime() + AFTER_CLOSE
+	for _, item in ipairs(awaiting) do item.expires = item.expires or expires end
 end
 
 function LootDetection:OnLootOpened()
@@ -644,9 +696,10 @@ function LootDetection:OnLootOpened()
 	-- only ours to list when the game's loot method really is master loot (not group loot and the like).
 	if not ALC.Council:IsMasterLootActive() then return end
 	if not ALC.RaidUse:IsActive() then return end -- the loot master said No to ALC in this raid
+	self:OnBagsChanged() -- what has already arrived is listed before this corpse is noted
 	local threshold = ALC.Settings:GetQualityThreshold()
-	local fresh, hidden = {}, 0
-	local copies, onCorpse = {}, {} -- itemID -> how many of it are on this corpse (all, and over the threshold)
+	local hidden, boss = 0, currentBossName()
+	local copies, onCorpse, total = {}, {}, 0 -- itemID -> how many of it are on this corpse
 	for slot = 1, GetNumLootItems() do
 		local link = GetLootSlotLink(slot) -- nil for money slots
 		if link then
@@ -658,45 +711,29 @@ function LootDetection:OnLootOpened()
 				copies[itemID] = (copies[itemID] or 0) + 1
 				local key = guid and format("%s#%d#%d", tostring(guid), itemID, copies[itemID])
 					or format("?:%d:%d", slot, itemID)
-				local known = itemQuality(itemString, link)
-				if known == nil or known >= threshold then onCorpse[itemID] = (onCorpse[itemID] or 0) + 1 end
-				if not store.seen[key] then
+				local quality = itemQuality(itemString, link)
+				if quality == nil or quality >= threshold then
+					onCorpse[itemID] = (onCorpse[itemID] or 0) + 1
+					total = total + 1
+					local quantity = GetLootSlotInfo and select(3, GetLootSlotInfo(slot))
+					expect({ key = key, itemString = itemString, itemID = itemID, quality = quality, boss = boss,
+						quantity = (type(quantity) == "number" and quantity > 0) and quantity or 1 })
+				elseif not store.seen[key] then
 					if store.seenCount >= MAX_SEEN then
 						store.seen, store.seenCount = {}, 0
 					end
 					store.seen[key] = true
 					store.seenCount = store.seenCount + 1
-					local quality = itemQuality(itemString, link)
-					if quality == nil or quality >= threshold then
-						fresh[#fresh + 1] = { itemString = itemString, itemID = itemID, quality = quality, slot = slot }
-					else
-						hidden = hidden + 1
-					end
+					hidden = hidden + 1
 				end
 			end
 		end
 	end
-	if #fresh == 0 and hidden == 0 then
-		self:OfferWaiting(onCorpse)
-		return
-	end
-
-	if #fresh > 0 and allFinished() then
-		removeWhere(function() return true end)
-	end
-	store.hidden = store.hidden + hidden
-	if #fresh > 0 then
-		store.boss = currentBossName()
-		for _, item in ipairs(fresh) do
-			newEntry(item.itemString, item.itemID, item.quality, "loot")
-		end
-		Debug:Log("LootDetection", "%d item(s) added from %s, %d below the threshold", #fresh, tostring(store.boss), hidden)
-		changed()
-		ALC.Events:Fire("ALC_LOOT_ADDED", #fresh)
-	else
+	if hidden > 0 then
+		store.hidden = store.hidden + hidden
 		changed()
 	end
-	self:OfferWaiting(onCorpse)
+	if total > 0 and ALC.Settings:GetAutoLoot() then self:OfferToTake(onCorpse, total) end
 end
 
 --------------------------------------------------------------------------------
@@ -781,7 +818,9 @@ function LootDetection:Init()
 		LootDetection:OnLootOpened()
 		LootDetection:TakeSmallLoot()
 	end)
+	self:RegisterEvent("BAG_UPDATE_DELAYED", function() LootDetection:OnBagsChanged() end)
 	self:RegisterEvent("LOOT_CLOSED", function()
+		LootDetection:OnLootClosed()
 		if StaticPopup_Hide then StaticPopup_Hide("ARBITER_CONFIRM_AUTOLOOT") end -- the corpse is gone: nothing to take
 	end)
 	self:RegisterEvent("ENCOUNTER_END", function(_, _, name, _, _, success)

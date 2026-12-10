@@ -62,7 +62,31 @@ return function(check, H)
 	ALC.Events.Register(listener, "ALC_LOOT_ADDED", function(_, count) added[#added + 1] = count end)
 	ALC.Events.Register(listener, "ALC_LOOT_CHANGED", function() changes = changes + 1 end)
 
+	-- The bags: an item is listed when it shows up here.
+	local bags = {}
+	local realCount = LD.CountItem
+	LD.CountItem = function(id) return bags[id] or 0 end
+	local function receive(id)
+		bags[id] = (bags[id] or 0) + 1
+		LD:OnBagsChanged()
+	end
+	local function openAndLoot()
+		LD:OnLootOpened()
+		for _, slot in ipairs(slots) do
+			local id = tonumber(slot.link:match("item:(%d+)"))
+			bags[id] = (bags[id] or 0) + 1
+		end
+		LD:OnBagsChanged()
+		LD:OnLootClosed()
+	end
+	local function forgetCorpses()
+		LD:OnLootClosed()
+		H.clock = H.clock + 10
+		LD:OnBagsChanged()
+	end
+
 	local function reset()
+		forgetCorpses()
 		if Sessions:IsActive() then Sessions:Cancel("test reset") end
 		LD:Clear()
 		local store = ALC.Settings:GetLootStore()
@@ -106,6 +130,11 @@ return function(check, H)
 	lootMethod = 2
 	LD:OnEncounterEnd("Ragnaros", 1)
 	LD:OnLootOpened()
+	check("an opened corpse lists nothing before it is looted", #LD:GetItems() == 0)
+	forgetCorpses()
+	receive(19019)
+	check("an item from elsewhere after the corpse is closed is not listed", #LD:GetItems() == 0)
+	openAndLoot()
 	local items = LD:GetItems()
 	check("items at or above the threshold are listed", #items == 2 and items[1].itemID == 19019 and items[2].itemID == 200)
 	check("lower items are only counted", LD:GetHiddenCount() == 1)
@@ -115,13 +144,16 @@ return function(check, H)
 	check("ADDED fired with the count", added[#added] == 2)
 
 	local countBefore = #LD:GetItems()
+	local all = slots
+	slots = {}
 	LD:OnLootOpened()
+	slots = all
 	check("re-opening the same corpse adds nothing", #LD:GetItems() == countBefore and LD:GetHiddenCount() == 1)
 
 	-- The threshold decides what is listed.
 	ALC.Settings:SetQualityThreshold(3)
 	corpse("Creature-B", 100)
-	LD:OnLootOpened()
+	openAndLoot()
 	check("a lower threshold lists rare items", #LD:GetItems() == 3)
 	ALC.Settings:SetQualityThreshold(4)
 
@@ -130,7 +162,7 @@ return function(check, H)
 	LD:OnEncounterEnd("Wipe", 0)
 	H.clock = H.clock + 5000
 	corpse("Creature-C", 200)
-	LD:OnLootOpened()
+	openAndLoot()
 	check("boss falls back to the zone", LD:GetBossName() == "Molten Core")
 
 	-- A secret boss name (target or encounter) is never kept: the zone names the loot instead.
@@ -143,12 +175,12 @@ return function(check, H)
 	reset()
 	H.clock = H.clock + 5000
 	corpse("Creature-D", 200)
-	LD:OnLootOpened()
+	openAndLoot()
 	check("a secret target name is not used as the boss", LD:GetBossName() == "Molten Core")
 	LD:OnEncounterEnd(SECRET, 1)
 	reset()
 	corpse("Creature-E", 200)
-	LD:OnLootOpened()
+	openAndLoot()
 	check("a secret encounter name is not used as the boss", LD:GetBossName() == "Molten Core")
 	issecretvalue, UnitExists, UnitIsDead, UnitName = realSecret, realExists, realDead, realName
 
@@ -215,7 +247,9 @@ return function(check, H)
 	H.clock = H.clock + 5000
 	corpse("Creature-F", 200)
 	LD:OnLootOpened()
-	check("the loot is given to ourselves", #given == 1 and given[1][1] == 1 and given[1][2] == 2 and #LD:GetItems() == 1)
+	check("the loot is given to ourselves", #given == 1 and given[1][1] == 1 and given[1][2] == 2 and #LD:GetItems() == 0)
+	receive(200)
+	check("and listed when it is in the bags", #LD:GetItems() == 1)
 	-- A game that has no candidates until the slot is clicked.
 	local candidates, clicked = GetMasterLootCandidate, {}
 	GetMasterLootCandidate = function() end
@@ -423,14 +457,16 @@ return function(check, H)
 	-- New loot replaces a list where everything is handed out.
 	reset()
 	corpse("Creature-D", 19019)
-	LD:OnLootOpened()
+	openAndLoot()
 	LD:SetStatus(LD:GetItems()[1].id, STATUS.AWARDED)
 	corpse("Creature-E", 200)
-	LD:OnLootOpened()
+	openAndLoot()
 	check("a finished list is replaced by new loot", #LD:GetItems() == 1 and LD:GetItems()[1].itemID == 200)
 	corpse("Creature-F", 19019)
-	LD:OnLootOpened()
+	openAndLoot()
 	check("an unfinished list keeps its items", #LD:GetItems() == 2)
+
+	LD.CountItem = realCount
 
 	----------------------------------------------------------------------------
 	-- Saved list

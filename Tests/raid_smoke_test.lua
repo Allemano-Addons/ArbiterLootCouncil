@@ -647,6 +647,93 @@ step("rendering: icons, names, private blocks", function()
     inRaid = true
     assert(solo:find("|cffff7d0aAllemano Moo|r"), "own full name not class colored solo: " .. solo)
 end)
+step("notes: dragged to another place", function()
+    local N = ART.Notes
+    local saved = ART.db.notes
+    ART.db.notes = { list = {}, categories = {}, nextId = 1, nextCategory = 1 }
+    local raid = N.NewCategory("Hyjal Summit")
+    local a, b, c = N.New("A", raid.id), N.New("B", raid.id), N.New("C", raid.id)
+    local x, y = N.New("X"), N.New("Y")
+    local function order()
+        local out = {}
+        for _, e in ipairs(N.Entries()) do out[#out + 1] = e.category and "|" or e.note.title end
+        return table.concat(out)
+    end
+    local function is(want) assert(order() == want, "wanted " .. want .. ", got " .. order()) end
+    is("YX|ABC")
+    N.Move(c.id, raid.id, a.id, false) is("YX|CAB")
+    N.Move(c.id, raid.id, a.id, true) is("YX|ACB")
+    N.Move(a.id, raid.id) is("YX|CBA")
+    N.Move(y.id, nil, x.id, true) is("XY|CBA")
+    N.Move(x.id, raid.id, b.id, false) is("Y|CXBA")
+    N.Move(b.id, nil) is("YB|CXA")
+    N.Move(b.id, nil, y.id, false) is("BY|CXA")
+    N.Move(b.id, nil, b.id) is("BY|CXA")
+    ART.db.notes = saved
+end)
+
+step("notes: a category exported and imported", function()
+    local N = ART.Notes
+    local saved = ART.db.notes
+    local function fresh() ART.db.notes = { list = {}, categories = {}, nextId = 1, nextCategory = 1 } end
+    local function order()
+        local out = {}
+        for _, e in ipairs(N.Entries()) do
+            out[#out + 1] = e.category and ("[" .. e.category.name .. "]") or (e.note.title .. "=" .. e.note.text)
+        end
+        return table.concat(out, ";")
+    end
+    fresh()
+    local raid = N.NewCategory("Hyjal Summit")
+    N.New("Rage", raid.id).text = "{skull} first\n\nthen {red}run{/red}"
+    N.New("Anetheron", raid.id).text = ""
+    N.New("Loose two").text = "b"
+    N.New("Loose one").text = "a"
+    local before, one, all = order(), N.ExportCategory(raid.id), N.ExportAll()
+
+    fresh()
+    local notes, categories = N.Import(all)
+    assert(notes == 4 and categories == 1)
+    assert(order() == before, order())
+
+    notes, categories = N.Import((one:gsub("\n", "\r\n")))
+    assert(notes == 2 and categories == 1)
+    assert(N.Categories()[2].name == "Hyjal Summit (2)")
+
+    fresh()
+    notes, categories = N.Import(N.Export({ { title = "Single", text = "line 1\nline 2" } }))
+    assert(notes == 1 and categories == 0)
+    assert(order() == "Single=line 1\nline 2", order())
+    assert(N.Import("   \n ") == 0)
+    ART.db.notes = saved
+end)
+
+step("note categories: bosses under a raid", function()
+    SlashCmdList.ARBITERRAID("")
+    click("Notes")
+    local hyjal = Notes.NewCategory("  Hyjal Summit ")
+    assert(hyjal and hyjal.name == "Hyjal Summit", "no category")
+    assert(Notes.NewCategory("  ") == nil, "an empty name made a category")
+    local first = Notes.New("Rage Winterchill", hyjal.id)
+    local second = Notes.New("Anetheron", hyjal.id)
+    local loose = Notes.New("Loose")
+    local e = Notes.Entries()
+    assert(e[1].note == loose, "loose notes come first")
+    local at
+    for i, entry in ipairs(e) do if entry.category == hyjal then at = i end end
+    assert(at and e[at].count == 2 and e[at + 1].note == first and e[at + 2].note == second, "bosses in the order made")
+    Notes.ToggleCategory(hyjal.id)
+    assert(Notes.Entries()[#Notes.Entries()].category == hyjal, "folded")
+    Notes.SetCategory(loose.id, hyjal.id)
+    assert(not hyjal.collapsed and loose.category == hyjal.id, "moved in and opened")
+    Notes.SetCategory(loose.id, nil)
+    assert(Notes.RenameCategory(hyjal.id, "Hyjal") and hyjal.name == "Hyjal", "rename")
+    Notes.DeleteCategory(hyjal.id)
+    assert(Notes.Get(first.id) and first.category == nil and #Notes.Categories() == 0, "delete keeps the notes")
+    Notes.Delete(first.id) Notes.Delete(second.id) Notes.Delete(loose.id)
+    ART.db.notes.nextId = 1
+end)
+
 step("notes page: new note, edit, send solo shows it to me", function()
     sent = {}
     SlashCmdList.ARBITERRAID("")
@@ -1090,6 +1177,9 @@ step("toolbar: pull, break, ready check, note", function()
 end)
 step("note colors: apply, replace, remove, render", function()
     local Notes = ART.Notes
+    assert(Notes.Plain("{red}{rt8} go{/red} {Skull} {p:Whissel Ljud}dispel{/p} {other}") == "[Skull] go [Skull] [Whissel Ljud] dispel {other}", "plain note")
+    assert(Notes.Export({ { title = "A", text = "{red}x{/red}" } }) == "A\n\n{red}x{/red}", "export one")
+    assert(Notes.Export({ { title = "A", text = "x" }, { title = "", text = "y" } }, true) == "== A ==\nx\n\n== (untitled) ==\ny", "export all")
     local text, from, count = Notes.ApplyColor("go left now", 4, 4, "red")
     assert(text == "go {red}left{/red} now" and text:sub(from, from + count - 1) == "left", "apply: " .. text)
     text, from, count = Notes.ApplyColor(text, from, count, "blue")

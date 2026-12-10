@@ -154,6 +154,8 @@ local function initDB()
     db.notes = db.notes or {}     -- the leader's saved notes: list, selected, nextId
     db.notes.list = db.notes.list or {}
     db.notes.nextId = db.notes.nextId or 1
+    db.notes.categories = db.notes.categories or {}
+    db.notes.nextCategory = db.notes.nextCategory or 1
     db.personal = db.personal or {} -- [guid] = personal note text
     db.noteWindow = db.noteWindow or {}
     db.invite = db.invite or {}   -- invite tools (see Invites.lua)
