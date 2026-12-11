@@ -243,6 +243,8 @@ function H.reload(source)
 	ArbiterLootDB = saved
 	H.loadAddon()
 	ALC:OnInitialize()
+	-- Most window tests count the rows of the normal size (compact is the default in the game).
+	if ArbiterLootDB then ALC.Settings:GetDB().profile.compact = false end
 end
 
 return H

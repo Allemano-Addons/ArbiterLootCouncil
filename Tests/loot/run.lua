@@ -12,6 +12,8 @@ H.loadAddon()
 -- Debug entries logged before init are buffered, then flushed into the DB.
 ALC.Debug:Log("Test", "early %d", 1)
 ALC:OnInitialize()
+-- The window tests count the rows of the normal size (compact is the default in the game).
+ALC.Settings:GetDB().profile.compact = false
 local log = ArbiterLootDB and ALC.Settings:GetDB().global.debugLog
 check("db created", log ~= nil)
 check("early entry flushed", log[1] and log[1].msg == "early 1")

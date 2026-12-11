@@ -307,6 +307,13 @@ local function build()
 	frame.resultsButton = UI.NewButton(frame, 80, 26, L["Results"], function() ALC.OpenResults() end)
 	frame.resultsButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD, 12)
 
+	-- The same setting as in the voting window: unchecked gives bigger rows and buttons.
+	frame.compact = UI.NewCheckbox(frame, L["Compact rows"], function(checked)
+		ALC.Settings:SetCompact(checked) -- refreshes this window through the settings event
+	end, nil, true)
+	frame.compact:SetSize(132, 22)
+	frame.compact:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD, 14)
+
 	frame.status = UI.NewText(frame, 12, c.muted)
 	frame.status:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PAD, 14)
 	frame.status:SetPoint("RIGHT", frame.resultsButton, "LEFT", -10, 0)
@@ -493,13 +500,16 @@ function ResponseWindow:Refresh()
 	-- recorded: a plain loot council session has none, so it has no button.
 	local hasResults = session.mode ~= nil or (ALC.Results ~= nil and ALC.Results:HasAny())
 	frame.resultsButton:SetShown(hasResults)
+	frame.compact:SetChecked(ALC.Settings:GetCompact())
+	frame.compact:ClearAllPoints()
+	if hasResults then
+		frame.compact:SetPoint("RIGHT", frame.resultsButton, "LEFT", -12, 0)
+	else
+		frame.compact:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD, 14)
+	end
 	frame.status:ClearAllPoints()
 	frame.status:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PAD, 14)
-	if hasResults then
-		frame.status:SetPoint("RIGHT", frame.resultsButton, "LEFT", -10, 0)
-	else
-		frame.status:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
-	end
+	frame.status:SetPoint("RIGHT", frame.compact, "LEFT", -10, 0)
 	local count = #session.items
 	local visible = min(count, MAX_VISIBLE)
 	offset = max(0, min(offset, max(0, count - visible)))

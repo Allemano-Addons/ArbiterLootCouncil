@@ -140,7 +140,10 @@ return function(check, H)
 	Sessions, Awards, Comm, Settings = ALC.Sessions, ALC.Awards, ALC.Comm, ALC.Settings
 	Win, Resp, Loot = ALC.CouncilWindow, ALC.ResponseWindow, ALC.LootWindow
 	Settings:AddCouncilMember("Veyra Moo")
-	check("not compact by default", Settings:GetCompact() == false)
+	Settings:GetDB().profile.compact = nil
+	check("compact by default", Settings:GetCompact() == true)
+	Settings:GetDB().profile.windows.council = { compact = false }
+	check("switched off in the voting window's old setting, it stays off", Settings:GetCompact() == false)
 	Settings:GetDB().profile.windows.council = { compact = true }
 	check("an old voting window choice counts until the new setting is used", Settings:GetCompact() == true)
 	Settings:GetDB().profile.windows.council = nil

@@ -11,7 +11,7 @@ ART.Main = Main
 local WIDTH, HEIGHT = 1220, 700
 local MIN_W, MIN_H, MAX_W, MAX_H = 900, 560, 1800, 1200
 local SIDEBAR_W, HEADER_H, FOOTER_H, LOGO_H = 210, 72, 30, 52
-local ITEM_H, HEADING_H = 28, 28
+local ITEM_H, HEADING_H = 32, 28
 local TABS_H = 38
 
 -- Sidebar: { heading, { entry, ... } }. An entry has an id, a label and its pages: { page id, tab label }.
@@ -20,7 +20,7 @@ Main.NAV = {
     { "Overview", { { id = "home", label = "Home", tabs = { { "home", "Home" } } } } },
     { "Loot", {
         { id = "lootcouncil", label = "Loot Council", tabs = { { "loot", "Loot" }, { "voting", "Voting" },
-            { "history", "Award history" }, { "trades", "Trade queue" }, { "lootversions", "Versions" } } },
+            { "history", "Award history" }, { "trades", "Trade queue" } } },
         { id = "softreserve", label = "Soft Reserve", tabs = { { "sr_session", "Session" }, { "sr_results", "Results" },
             { "sr_import", "Import list" }, { "sr_settings", "Settings" } } },
     } },
@@ -38,8 +38,45 @@ Main.NAV = {
             { "loot_session", "Session" }, { "loot_tools", "Tools" } } },
         { id = "addonsettings", label = "General settings", tabs = { { "appearance", "Appearance" }, { "toolbar", "Toolbar" },
             { "combatlog", "Combat log" }, { "advanced", "Advanced" } } },
+        { id = "versions", label = "Versions", tabs = { { "lootversions", "Versions" } } },
     } },
 }
+
+-- The small picture in front of each sidebar entry (Media\Nav, from the Allemano icon set).
+local NAV_ICONS = {
+    home = "overview", lootcouncil = "loot", softreserve = "award", planning = "note", preparation = "alchemy",
+    groups = "council", encounter = "cooldown", lootsettings = "reagents", addonsettings = "settings", versions = "update",
+}
+local NAV_ICON_PATH = "Interface\\AddOns\\Arbiter\\Media\\Nav\\"
+
+-- A color that fades out to the right.
+local function fade(texture, r, g, b, alpha)
+    texture:SetColorTexture(1, 1, 1, 1)
+    if CreateColor and texture.SetGradient then
+        texture:SetGradient("HORIZONTAL", CreateColor(r, g, b, alpha), CreateColor(r, g, b, 0))
+    else
+        texture:SetColorTexture(r, g, b, alpha / 2)
+    end
+end
+
+-- A sidebar entry as it looks now: selected, under the mouse, or neither.
+local function paintNav(b)
+    local r, g, bl = Theme:Accent()
+    b.mark:SetShown(b.selected and true or false)
+    if b.selected then
+        fade(b.bg, r, g, bl, 0.28)
+        b.text:SetTextColor(Theme:Color("text"))
+        b.icon:SetVertexColor(r, g, bl, 1)
+    elseif b.hovered then
+        fade(b.bg, 1, 1, 1, 0.07)
+        b.text:SetTextColor(Theme:Color("text"))
+        b.icon:SetVertexColor(Theme:Color("text"))
+    else
+        b.text:SetTextColor(Theme:Color("textDim"))
+        b.icon:SetVertexColor(Theme:Color("textDim"))
+    end
+    b.bg:SetShown((b.selected or b.hovered) and true or false)
+end
 
 -- What each page will do, shown until it is built.
 local COMING = {
@@ -138,12 +175,122 @@ local function savePosition()
     ART.db.window.point, ART.db.window.rel, ART.db.window.x, ART.db.window.y = point, rel, x, y
 end
 
+-- A new size keeps the top right corner (where the size slider is) in its place.
+local function applyScale(scale)
+    local old, right, top = frame:GetScale(), frame:GetRight(), frame:GetTop()
+    frame:SetScale(scale)
+    if frame:IsShown() and type(old) == "number" and old ~= scale and type(right) == "number" and type(top) == "number" then
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right * old / scale, top * old / scale)
+        savePosition()
+    end
+end
+
 local function applyLook()
     local s = ART.db.settings
     frame.bg:SetAlpha(s.bgAlpha or 0.97)
     frame.sidebarBg:SetAlpha(s.bgAlpha or 0.97)
-    frame:SetScale(s.scale or 1)
+    applyScale(s.scale or 1)
+    if frame.scaleSlider then frame.scaleSlider:Set(floor((s.scale or 1) * 100 + 0.5)) end
 end
+
+-- The buttons in the top right corner: "close" is red, "minimize" and "restore" are drawn.
+local function titleButton(parent, kind, tooltip, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(28, 24)
+    b.bg = W.Fill(b, "field", 1)
+    b.bg:SetAllPoints()
+    b.border = W.Border(b, "line")
+    W.Round(b.bg)
+    W.RoundBorder(b.border)
+    local parts = {}
+    local function rect(x, y, w, h)
+        local t = b:CreateTexture(nil, "ARTWORK")
+        t:SetPoint("CENTER", x, y)
+        t:SetSize(w, h)
+        parts[#parts + 1] = t
+    end
+    if kind == "close" then
+        b.text = W.Text(b, 9, "text")
+        b.text:SetPoint("CENTER", 0, 1)
+        b.text:SetText("\195\151")
+    elseif kind == "minimize" then
+        rect(0, 0, 12, 2)
+    else -- restore: the outline of a window
+        rect(0, 4, 12, 3)
+        rect(0, -5, 12, 1)
+        rect(-6, 0, 1, 11)
+        rect(6, 0, 1, 11)
+    end
+    local function paint(hovered)
+        if kind == "close" then
+            if hovered then
+                b.bg:SetColorTexture(0.80, 0.22, 0.25, 1)
+                b.text:SetTextColor(1, 1, 1, 1)
+            else
+                b.bg:SetColorTexture(0.80, 0.22, 0.25, 0.18)
+                b.text:SetTextColor(1, 0.42, 0.42, 1)
+            end
+            b.border:SetColor(0.85, 0.28, 0.30, 1)
+        else
+            local r, g, bl = Theme:Color(hovered and "selected" or "field")
+            b.bg:SetColorTexture(r, g, bl, 1)
+            b.border:SetColor(Theme:Color(hovered and "textFaint" or "line"))
+            for _, t in ipairs(parts) do t:SetColorTexture(Theme:Color("text")) end
+        end
+    end
+    paint(false)
+    b:SetScript("OnEnter", function(self) paint(true) W.ShowTooltip(self, tooltip) end)
+    b:SetScript("OnLeave", function() paint(false) W.HideTooltip() end)
+    b:SetScript("OnClick", function() W.HideTooltip() onClick() end)
+    return b
+end
+
+-- Minimized: the window is put away and a small bar stays where its top right corner was.
+local miniBar
+local function buildMiniBar()
+    local bar = CreateFrame("Frame", "ArbiterMiniBar", UIParent)
+    bar:SetSize(196, 36)
+    bar:SetFrameStrata("HIGH")
+    bar:SetClampedToScreen(true)
+    bar:SetMovable(true)
+    bar:EnableMouse(true)
+    bar:RegisterForDrag("LeftButton")
+    bar:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    bar:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    bar.bg = W.Fill(bar, "window", 1)
+    bar.bg:SetAllPoints()
+    W.Panel(bar, bar.bg, W.Border(bar, "line"))
+    local mark = bar:CreateTexture(nil, "ARTWORK")
+    mark:SetSize(20, 20)
+    mark:SetPoint("LEFT", 10, 0)
+    mark:SetTexture(ART.MARK)
+    local name = W.Text(bar, 2, "text")
+    name:SetPoint("LEFT", mark, "RIGHT", 8, 0)
+    name:SetText("ARBITER")
+    bar.close = titleButton(bar, "close", "Close", function() bar:Hide() end)
+    bar.close:SetPoint("RIGHT", -6, 0)
+    bar.restore = titleButton(bar, "restore", "Show the window again", function() Main.Show(current or "home") end)
+    bar.restore:SetPoint("RIGHT", bar.close, "LEFT", -6, 0)
+    return bar
+end
+
+function Main.Minimize()
+    if not frame or not frame:IsShown() then return end
+    miniBar = miniBar or buildMiniBar()
+    local scale, right, top = frame:GetScale(), frame:GetRight(), frame:GetTop()
+    miniBar:ClearAllPoints()
+    if type(scale) == "number" and type(right) == "number" and type(top) == "number" then
+        miniBar:SetScale(scale)
+        miniBar:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, top)
+    else
+        miniBar:SetPoint("TOP", 0, -120)
+    end
+    frame:Hide()
+    miniBar:Show()
+end
+
+function Main.MiniBar() return miniBar end
 
 local function buildSidebar()
     local side = CreateFrame("Frame", nil, frame)
@@ -161,6 +308,12 @@ local function buildSidebar()
     logo:SetPoint("TOPRIGHT")
     logo:SetHeight(LOGO_H)
     W.Line(logo, "bottom", "line")
+    -- A line in the accent color under the name, fading out.
+    local glow = logo:CreateTexture(nil, "ARTWORK")
+    glow:SetPoint("BOTTOMLEFT", 1, 0)
+    glow:SetPoint("BOTTOMRIGHT", -1, 0)
+    glow:SetHeight(2)
+    W.OnAccent(function(r, g, b) fade(glow, r, g, b, 1) end)
     -- The mark in its own colors (a plain accent square if the file does not load).
     local square = logo:CreateTexture(nil, "ARTWORK")
     local hasMark = square:SetTexture(ART.MARK) ~= false
@@ -217,19 +370,29 @@ local function buildSidebar()
             b:SetPoint("TOPLEFT", 0, -y)
             b:SetPoint("TOPRIGHT", 0, -y)
             b:SetHeight(ITEM_H)
-            b.bg = W.Fill(b, "selected", 1)
-            b.bg:SetAllPoints()
+            -- Selected entry: a bar at the edge and the accent color fading across the row.
+            b.bg = b:CreateTexture(nil, "BACKGROUND")
+            b.bg:SetPoint("TOPLEFT", 1, -1)
+            b.bg:SetPoint("BOTTOMRIGHT", -1, 1)
             b.bg:Hide()
-            -- Selected entry: a rounded, inset highlight (the Allemano look).
-            W.Round(b.bg, Theme.radius.small)
-            b.bg:ClearAllPoints()
-            b.bg:SetPoint("TOPLEFT", 8, -1)
-            b.bg:SetPoint("BOTTOMRIGHT", -8, 1)
+            b.mark = b:CreateTexture(nil, "ARTWORK")
+            b.mark:SetPoint("TOPLEFT", 1, -1)
+            b.mark:SetPoint("BOTTOMLEFT", 1, 1)
+            b.mark:SetWidth(3)
+            b.mark:Hide()
+            b.icon = b:CreateTexture(nil, "ARTWORK")
+            b.icon:SetSize(16, 16)
+            b.icon:SetPoint("LEFT", 18, 0)
+            b.icon:SetTexture(NAV_ICON_PATH .. (NAV_ICONS[entry.id] or "overview"))
             b.text = W.Text(b, 0, "textDim")
-            b.text:SetPoint("LEFT", 18, 0)
+            b.text:SetPoint("LEFT", 44, 0)
             b.text:SetText(entry.label)
-            b:SetScript("OnEnter", function(self) if not self.selected then self.text:SetTextColor(Theme:Color("text")) end end)
-            b:SetScript("OnLeave", function(self) if not self.selected then self.text:SetTextColor(Theme:Color("textDim")) end end)
+            W.OnAccent(function(r, g, bl)
+                b.mark:SetColorTexture(r, g, bl, 1)
+                paintNav(b)
+            end)
+            b:SetScript("OnEnter", function(self) self.hovered = true paintNav(self) end)
+            b:SetScript("OnLeave", function(self) self.hovered = nil paintNav(self) end)
             -- Back to the tab that was open last in this entry.
             b:SetScript("OnClick", function(self)
                 local last = ART.db.window.tabs and ART.db.window.tabs[self.id]
@@ -302,8 +465,7 @@ local function selectNav(id)
     content:SetPoint("BOTTOMRIGHT")
     for _, b in ipairs(navButtons) do
         b.selected = b.id == entry.id
-        b.bg:SetShown(b.selected)
-        b.text:SetTextColor(Theme:Color(b.selected and "text" or "textDim"))
+        paintNav(b)
     end
     ART.db.window.tabs = ART.db.window.tabs or {}
     ART.db.window.tabs[entry.id] = id
@@ -327,15 +489,26 @@ local function buildHeader()
     header.sub = W.Text(header, -1, "textFaint")
     header.sub:SetPoint("TOPLEFT", header.title, "BOTTOMLEFT", 0, -6)
 
-    local close = W.CloseButton(header, function() frame:Hide() end)
-    close:SetPoint("TOPRIGHT", -6, -6)
+    -- Top right corner: window size, minimize, close.
+    header.close = titleButton(header, "close", "Close", function() frame:Hide() end)
+    header.close:SetPoint("TOPRIGHT", -8, -6)
+    header.minimize = titleButton(header, "minimize", "Minimize", function() Main.Minimize() end)
+    header.minimize:SetPoint("RIGHT", header.close, "LEFT", -6, 0)
+    local scale = W.Slider(header, 70, 130, 5, 100, function(v) return v .. "%" end,
+        function(v) ART:SetSetting("scale", v / 100) end)
+    scale.commitOnRelease = true
+    scale:SetPoint("RIGHT", header.minimize, "LEFT", -52, 0)
+    local scaleText = W.Text(header, -1, "textDim")
+    scaleText:SetPoint("RIGHT", scale, "LEFT", -10, 0)
+    scaleText:SetText("Scale")
+    frame.scaleSlider = scale
 
-    -- Quick actions, right to left.
+    -- Quick actions along the bottom of the header, right to left.
     header.note = W.Button(header, "Send note", "accent", function()
         local n = ART.Notes.Selected()
         if n then ART.Notes.Send(n.id) else Main.Show("notes") end
     end)
-    header.note:SetPoint("RIGHT", -40, -2)
+    header.note:SetPoint("BOTTOMRIGHT", -16, 7)
     header.breakBtn = W.Button(header, "Break 10 min", nil, function()
         if ART.Timers.Remaining("break") then ART.Timers.Break(0) else ART.Timers.Break() end
     end)
@@ -489,6 +662,7 @@ local function build()
     buildGrip()
     applyLook()
     frame:SetScript("OnShow", function()
+        if miniBar then miniBar:Hide() end
         refreshHeader()
         -- The subtitle has live parts (in zone, break left): refresh while open only.
         statusTicker = statusTicker or C_Timer.NewTicker(1, function() ART:Call("status", refreshHeader) end)

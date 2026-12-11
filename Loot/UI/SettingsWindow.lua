@@ -795,7 +795,7 @@ local function build()
 		L["When a session starts, the chat says which players did not reply to the version check: they probably cannot answer."],
 		function(checked) ALC.Settings:SetWarnMissing(checked) end)
 	frame.askRaidUse, y = switch("session", y, L["Ask whether to use ALC in a raid"],
-		L["When you become the master looter, and each time you enter a raid instance as the loot master. Off: ALC is always used."],
+		L["When master loot is set and you are the master looter. Off: ALC is always used."],
 		function(checked) ALC.Settings:SetAskRaidUse(checked) end)
 	y = pageSections("session", y + 10)
 	heights.session = y + 22

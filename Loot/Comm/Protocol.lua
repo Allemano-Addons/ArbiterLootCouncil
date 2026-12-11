@@ -582,6 +582,8 @@ specs.VERSION = {
 	validate = function(p)
 		if not isText(p.addon, 1, 24) then return fail("bad addon version") end
 		if not isInt(p.proto, 0, 9999) then return fail("bad protocol version") end
+		-- The version of Arbiter itself (`addon` is the loot council's, which does not change with it).
+		if p.arbiter ~= nil and not isText(p.arbiter, 1, 24) then return fail("bad Arbiter version") end
 		return true
 	end,
 }

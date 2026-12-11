@@ -134,8 +134,15 @@ end
 --------------------------------------------------------------------------------
 -- Versions
 --------------------------------------------------------------------------------
-local function recordVersion(name, addon, proto)
-	versions[strlower(name)] = { name = name, addon = addon, proto = proto, seen = time() }
+-- The version of the whole addon, as its TOC says it. Replaceable in tests.
+function Comm.ArbiterVersion()
+	local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+	local version = meta and meta("Arbiter", "Version")
+	if type(version) == "string" and version ~= "" and #version <= 24 then return version end
+end
+
+local function recordVersion(name, addon, proto, arbiter)
+	versions[strlower(name)] = { name = name, addon = addon, proto = proto, arbiter = arbiter, seen = time() }
 	ALC.Events:Fire("ALC_VERSIONS_CHANGED")
 end
 
@@ -180,16 +187,21 @@ function Comm:GetVersionRows()
 		local unit = ALC:FindUnitByName(normalized)
 		local row = { name = normalized, class = unit and select(2, UnitClass(unit)) or nil }
 		local info = versions[key]
+		local mine = Comm.ArbiterVersion()
 		if me and strlower(me) == key then
-			row.status, row.addon, row.proto = "self", ALC.version, Protocol.VERSION
+			row.status, row.addon, row.proto, row.arbiter = "self", ALC.version, Protocol.VERSION, mine
 		elseif not info then
 			row.status = "none"
 		elseif not info.addon or info.proto ~= Protocol.VERSION then
 			row.status, row.addon, row.proto = "incompatible", info.addon, info.proto
 		else
 			local cmp = Comm.CompareVersions(info.addon, ALC.version)
+			if mine then
+				-- Somebody who does not say their Arbiter version has one from before it was sent.
+				cmp = info.arbiter and Comm.CompareVersions(info.arbiter, mine) or -1
+			end
 			row.status = cmp == 0 and "ok" or (cmp < 0 and "older" or "newer")
-			row.addon, row.proto = info.addon, info.proto
+			row.addon, row.proto, row.arbiter = info.addon, info.proto, info.arbiter
 		end
 		rows[#rows + 1] = row
 	end
@@ -739,10 +751,10 @@ function Comm:Init()
 	ALC.Events.Register(self, "ALC_COMM_COUNCIL_BATCH", onBatch)
 
 	ALC.Events.Register(self, "ALC_COMM_VERSION_REQUEST", function(_, sender)
-		self:SendWhisper(sender, "VERSION", nil, { addon = ALC.version, proto = Protocol.VERSION })
+		self:SendWhisper(sender, "VERSION", nil, { addon = ALC.version, proto = Protocol.VERSION, arbiter = Comm.ArbiterVersion() })
 	end)
 	ALC.Events.Register(self, "ALC_COMM_VERSION", function(_, sender, _, p)
-		recordVersion(sender, p.addon, p.proto)
+		recordVersion(sender, p.addon, p.proto, p.arbiter)
 	end)
 	-- A session the loot master starts (not one brought back after a reload): who cannot answer?
 	ALC.Events.Register(self, "ALC_SESSION_STARTED", function(_, session, restored)

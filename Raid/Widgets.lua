@@ -551,7 +551,18 @@ function W.Slider(parent, minV, maxV, step, width, format, onChange)
     s:SetScript("OnValueChanged", function(self, value)
         value = floor(value / step + 0.5) * step
         self.label:SetText(format and format(value) or tostring(value))
-        if not self.silent and onChange then onChange(value) end
+        if self.silent or not onChange then return end
+        if self.commitOnRelease and IsMouseButtonDown and IsMouseButtonDown("LeftButton") then
+            self.pending = value
+        else
+            self.pending = nil
+            onChange(value)
+        end
+    end)
+    s:SetScript("OnMouseUp", function(self)
+        local value = self.pending
+        self.pending = nil
+        if value and onChange then onChange(value) end
     end)
     s:EnableMouseWheel(false)
     function s:Set(value)

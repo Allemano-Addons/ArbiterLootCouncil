@@ -179,6 +179,7 @@ local function initDB()
     ART.RaidCheck.Migrate(db.raidcheck.categories)
     ART.RaidCheck.FixElixirList(db.raidcheck)
     ART.RaidCheck.TurnOffAP(db.raidcheck)
+    ART.RaidCheck.AddShadowProtection(db.raidcheck)
     db.launcher = db.launcher or {} -- launcher button position, hidden, locked (UI/Launcher.lua)
     db.marks = db.marks or {}       -- mouseover marking: icon order, icons turned off, Ctrl + wheel
     if not db.marks.order then db.marks.order = CopyTable(ART.Marks.DEFAULT_ORDER) end
@@ -187,12 +188,18 @@ local function initDB()
     if db.marks.split == nil then db.marks.split = false end
     if not db.marks.down then db.marks.down = { 5, 6, 3, 2, 4, 1, 7, 8 } end
     db.marks.downOn = db.marks.downOn or { [5] = true, [6] = true, [3] = true }
-    if db.marks.wheel == nil then db.marks.wheel = true end
+    if db.marks.wheel == nil then db.marks.wheel = false end
     db.marks.mobs = db.marks.mobs or {}   -- [zone][mob name] = { icon, ... }
     if db.marks.lock == nil then db.marks.lock = true end
     db.toolbar = db.toolbar or {}  -- the small bar outside the main window (UI/Toolbar.lua)
-    fillDefaults(db.toolbar, { shown = true, onlyInGroup = false, locked = false, vertical = false, rows = 1, scale = 1,
+    fillDefaults(db.toolbar, { shown = false, onlyInGroup = false, locked = false, vertical = false, rows = 1, scale = 1,
         items = { open = true, marks = true, world = true, readycheck = true, pull = true, breaktimer = true, note = true } })
+    -- Ctrl + wheel marking and the toolbar are off since 0.9.5: switched off once for those who
+    -- had them from before too (Settings can switch them on again).
+    if not db.quietDefaults then
+        db.marks.wheel, db.toolbar.shown = false, false
+        db.quietDefaults = true
+    end
     -- db.active = the raid note shown in the note window, db.lastSent = who confirmed ours
     -- Errors from before the saved data was loaded are kept too.
     db.errors = db.errors or {}

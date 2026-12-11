@@ -248,8 +248,9 @@ end
 function Settings:GetCompact()
 	local value = db.profile.compact
 	if value == nil then
+		-- On unless it was switched off (in this setting, or in the voting window's old one).
 		local window = db.profile.windows.council
-		return window ~= nil and window.compact == true
+		return not (window ~= nil and window.compact == false)
 	end
 	return value == true
 end

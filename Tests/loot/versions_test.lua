@@ -54,6 +54,7 @@ return function(check, H)
 	local Comm, Win = ALC.Comm, ALC.VersionWindow
 	H.setupFrames()
 	ALC.version = "0.2.0-alpha2"
+	Comm.ArbiterVersion = function() end -- first the loot council versions alone
 
 	-- Comparing versions
 	local cmp = Comm.CompareVersions
@@ -100,6 +101,21 @@ return function(check, H)
 	Comm:GetVersions()["veyra moo"] = nil
 	rows = Comm:GetVersionRows()
 	check("no reply sorts before up to date", rows[1].name == "Veyra Moo" and rows[1].status == "none" and rows[2].status == "ok")
+
+	-- Arbiter's own version decides, once we know ours
+	Comm.ArbiterVersion = function() return "0.9.5-beta" end
+	local function statusOf(name)
+		for _, r in ipairs(Comm:GetVersionRows()) do if r.name == name then return r.status, r.arbiter end end
+	end
+	Comm:Process(env("VERSION", nil, nil, { addon = "0.2.0-alpha2", proto = 2, arbiter = "0.9.5-beta" }), "WHISPER", "Veyra Moo")
+	local status, version = statusOf("Veyra Moo")
+	check("the same Arbiter is up to date", status == "ok" and version == "0.9.5-beta")
+	Comm:Process(env("VERSION", nil, nil, { addon = "0.2.0-alpha2", proto = 2, arbiter = "0.9.6-beta" }), "WHISPER", "Veyra Moo")
+	check("a later Arbiter is newer", statusOf("Veyra Moo") == "newer")
+	Comm:Process(env("VERSION", nil, nil, { addon = "0.2.0-alpha2", proto = 2 }), "WHISPER", "Veyra Moo")
+	check("one that does not say is older", statusOf("Veyra Moo") == "older")
+	Comm.ArbiterVersion = function() end
+	Comm:GetVersions()["veyra moo"] = nil
 
 	-- The window
 	local events = 0

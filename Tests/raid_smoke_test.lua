@@ -322,7 +322,8 @@ local function chatHas(pattern)
 end
 
 step("ADDON_LOADED drops errors from older versions", function()
-    ArbiterRaidDB = { errors = { { t = 1, where = "ADDON_ACTION_FORBIDDEN", msg = "SetRaidTarget()", v = "0.0.0" } },
+    -- Somebody who has switched Ctrl + wheel and the toolbar on since they became off by default.
+    ArbiterRaidDB = { quietDefaults = true, marks = { wheel = true }, toolbar = { shown = true }, errors = { { t = 1, where = "ADDON_ACTION_FORBIDDEN", msg = "SetRaidTarget()", v = "0.0.0" } },
         roster = { text = "Old\nRoster" } }
     fire("ADDON_LOADED", "Arbiter")
     assert(#ART.errors == 0, "old error kept")
@@ -490,7 +491,8 @@ step("sidebar: a short menu, the pages as tabs, tools not built left out", funct
     end
     local count = 0
     for _ in pairs(entries) do count = count + 1 end
-    assert(count == 9, "sidebar entries: " .. count)
+    assert(count == 10, "sidebar entries: " .. count)
+    assert(tabs.lootversions, "Versions under Settings")
     assert(tabs.summons == nil and tabs.buffs == nil and tabs.attendance == nil, "unbuilt tools should not be listed")
     assert(tabs.notes and tabs.raidcheck and tabs.loot and tabs.sr_import, "built tools have a tab")
 end)
@@ -514,6 +516,27 @@ step("every page opens", function()
     scripts[entries.encounter].OnClick(entries.encounter)
     assert(ART.db.window.page == "pulllog", "last tab not remembered: " .. ART.db.window.page)
     ART.Main.Show("home")
+end)
+step("title bar: scale waits for the mouse, minimize and restore", function()
+    local f = _G.ArbiterFrame
+    local slider = f.scaleSlider
+    local down = true
+    IsMouseButtonDown = function() return down end
+    scripts[slider].OnValueChanged(slider, 120)
+    assert((ART.db.settings.scale or 1) == 1, "nothing changes while dragging")
+    down = false
+    scripts[slider].OnMouseUp(slider)
+    assert(ART.db.settings.scale == 1.2, "scale on release: " .. tostring(ART.db.settings.scale))
+    ART:SetSetting("scale", 1)
+    IsMouseButtonDown = nil
+    ART.Main.Minimize()
+    local bar = ART.Main.MiniBar()
+    assert(bar and bar._shown and not f._shown, "minimized")
+    scripts[bar.restore].OnClick(bar.restore)
+    assert(f._shown, "restored")
+    -- The test frames do not run OnShow of a frame that was hidden this way in every case.
+    if scripts[f].OnShow then scripts[f].OnShow(f) end
+    assert(not bar._shown, "the bar goes away")
 end)
 step("appearance: swatch, class color, font, sizes", function()
     click("Appearance")
@@ -1544,6 +1567,13 @@ step("raid check: post missing, only missing, categories", function()
     assert(#RaidCheck.Categories() == #cats, "not removed")
     RaidCheck.ResetCategories()
     assert(#RaidCheck.Categories() == #RaidCheck.DEFAULTS, "reset")
+    -- A saved list from before Shadow Protection gets it once, after Fortitude.
+    local old = { categories = { { id = "int" }, { id = "stam" }, { id = "motw" } } }
+    RaidCheck.AddShadowProtection(old)
+    assert(#old.categories == 4 and old.categories[3].id == "shadow", "added after Fortitude")
+    table.remove(old.categories, 3)
+    RaidCheck.AddShadowProtection(old)
+    assert(#old.categories == 3, "removed by the user, it stays away")
     click("Check")
     auraOverride.raid1, auraOverride.raid2, auraOverride.raid3, invisible.raid4 = nil, nil, nil, nil
     click("Home")
@@ -2306,6 +2336,7 @@ step("the old addons' data is copied once", function()
     ArbiterImport.Raid()
     assert(ArbiterLootDB.global.awardLog[1].winner == "Kogosh" and ArbiterLootDB ~= ALC_DB, "loot data")
     assert(ArbiterRaidDB.settings.accent == "45C97E" and AllemanoRaidToolsDB.settings.accent == "E5484D", "raid data")
+    assert(ArbiterRaidDB.quietDefaults == nil or ArbiterRaidDB.quietDefaults == true)
     ALC_DB.global.awardLog = {}
     ArbiterImport.Loot()
     assert(#ArbiterLootDB.global.awardLog == 1, "copied twice")

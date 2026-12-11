@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.5-beta
+- **A livelier window.** The menu has an icon for every page and marks the chosen one in color.
+- **New buttons in the top right corner:** a size slider, minimize (the window folds into a small bar) and a clearer close button.
+- **Fix: the window size slider jumped** while you dragged it. The size now changes when you let go.
+- **Compact rows in the loot response window.** Untick it for bigger items and buttons, also in the middle of a session.
+- **Shadow Protection** has its own column in the ready check (optional, so it is not posted as missing).
+- **Versions** is now under Settings and shows which Arbiter version everybody in the group runs.
+- **The Loot Council or Soft Reserve question** only comes when master loot is set, not each time you enter a raid.
+- **New defaults:** Compact rows is on, Ctrl + scroll marking and the toolbar are off. The last two are switched off once for you too; Settings switches them on again.
+- The ready check window's options are now on the **Check** tab of the raid check page.
+
 ## 0.9.4-beta
 **Fixes from the first raid. Everybody should update, above all the loot master and the council:** in a raid of more than 10, a council member on an older version does not get the answers.
 

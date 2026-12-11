@@ -74,7 +74,7 @@ Main.RegisterPage("raidcheck", function(page)
 
     local scroll = CreateFrame("ScrollFrame", nil, checkView)
     scroll:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -2)
-    scroll:SetPoint("BOTTOMRIGHT", -PAD, 16)
+    scroll:SetPoint("BOTTOMRIGHT", -PAD, 126)
     local body = CreateFrame("Frame", nil, scroll)
     body:SetSize(10, 10)
     scroll:SetScrollChild(body)
@@ -112,8 +112,31 @@ Main.RegisterPage("raidcheck", function(page)
         return r
     end
 
+    -- The ready check window's own choices, apart from the table above them.
+    local CONTROL_X = 110
+    local options = CreateFrame("Frame", nil, checkView)
+    options:SetPoint("BOTTOMLEFT", PAD, 0)
+    options:SetPoint("BOTTOMRIGHT", -PAD, 0)
+    options:SetHeight(116)
+    W.Line(options, "top", "line")
+    local optionsTitle = label(options, "READY CHECK WINDOW", -2, "textFaint")
+    optionsTitle:SetPoint("TOPLEFT", 0, -14)
+    W.OnAccent(function(r, g, b) optionsTitle:SetTextColor(r, g, b) end)
+    local popupLabel = label(options, "Show it for", -1, "textDim")
+    popupLabel:SetPoint("LEFT", options, "TOPLEFT", 0, -52)
+    local popupSeg = W.Segment(options, { { value = "all", label = "Everyone" }, { value = "lead", label = "Leader/assist" },
+        { value = "off", label = "Off" } }, function(v) db.popup = v end)
+    popupSeg:SetPoint("LEFT", options, "TOPLEFT", CONTROL_X, -52)
+    local closeLabel = label(options, "Close it after", -1, "textDim")
+    closeLabel:SetPoint("LEFT", options, "TOPLEFT", 0, -90)
+    local closeSlider = W.Slider(options, 2, 60, 1, 180, function(v) return ("%d s after all ready (not while hovered)"):format(v) end,
+        function(v) db.closeAfter = v end)
+    closeSlider:SetPoint("LEFT", options, "TOPLEFT", CONTROL_X, -90)
+
     local function refreshCheck()
         onlyToggle:Set(db.onlyMissing)
+        popupSeg:Set(db.popup or "all")
+        closeSlider:Set(db.closeAfter or 8)
         local result = RaidCheck.Last()
         local cats = result and result.cats or RaidCheck.Enabled()
         local width = header:GetWidth()
@@ -215,7 +238,7 @@ Main.RegisterPage("raidcheck", function(page)
 
     local catScroll = CreateFrame("ScrollFrame", nil, catView)
     catScroll:SetPoint("TOPLEFT", PAD, -40)
-    catScroll:SetPoint("BOTTOMRIGHT", -PAD, 92)
+    catScroll:SetPoint("BOTTOMRIGHT", -PAD, 112)
     local catBody = CreateFrame("Frame", nil, catScroll)
     catBody:SetSize(10, 10)
     catScroll:SetScrollChild(catBody)
@@ -300,27 +323,22 @@ Main.RegisterPage("raidcheck", function(page)
         catBody:SetSize(width, #cats * CAT_H)
     end
 
-    local addBtn = W.Button(catView, "Add category", nil, function() RaidCheck.AddCategory() end, 26)
-    addBtn:SetPoint("BOTTOMLEFT", PAD, 16)
-    local resetBtn = W.Button(catView, "Reset to defaults", nil, function()
+    local catFooter = CreateFrame("Frame", nil, catView)
+    catFooter:SetPoint("BOTTOMLEFT", PAD, 0)
+    catFooter:SetPoint("BOTTOMRIGHT", -PAD, 0)
+    catFooter:SetHeight(102)
+    W.Line(catFooter, "top", "line")
+    local durLabel = label(catFooter, "Durability", -1, "textDim")
+    durLabel:SetPoint("LEFT", catFooter, "TOPLEFT", 0, -28)
+    local durSlider = W.Slider(catFooter, 10, 90, 5, 180, function(v) return ("below %d%% = missing"):format(v) end,
+        function(v) db.minDurability = v end)
+    durSlider:SetPoint("LEFT", catFooter, "TOPLEFT", CONTROL_X, -28)
+    local addBtn = W.Button(catFooter, "Add category", nil, function() RaidCheck.AddCategory() end, 26)
+    addBtn:SetPoint("BOTTOMLEFT", 0, 18)
+    local resetBtn = W.Button(catFooter, "Reset to defaults", nil, function()
         W.Confirm("Replace all categories with the defaults?", "Reset", function() RaidCheck.ResetCategories() end)
     end, 26)
     resetBtn:SetPoint("LEFT", addBtn, "RIGHT", 10, 0)
-    local popupLabel = label(catView, "Ready check window", -1, "textDim")
-    popupLabel:SetPoint("BOTTOMLEFT", PAD, 58)
-    local popupSeg = W.Segment(catView, { { value = "all", label = "Everyone" }, { value = "lead", label = "Leader/assist" },
-        { value = "off", label = "Off" } }, function(v) db.popup = v end)
-    popupSeg:SetPoint("LEFT", popupLabel, "RIGHT", 10, 0)
-    local durLabel = label(catView, "Durability", -1, "textDim")
-    durLabel:SetPoint("LEFT", popupSeg, "RIGHT", 24, 0)
-    local durSlider = W.Slider(catView, 10, 90, 5, 100, function(v) return ("below %d%% = missing"):format(v) end,
-        function(v) db.minDurability = v end)
-    durSlider:SetPoint("LEFT", durLabel, "RIGHT", 10, 0)
-    local closeLabel = label(catView, "Close window", -1, "textDim")
-    closeLabel:SetPoint("LEFT", resetBtn, "RIGHT", 24, 0)
-    local closeSlider = W.Slider(catView, 2, 60, 1, 100, function(v) return ("%d s after all ready (not while hovered)"):format(v) end,
-        function(v) db.closeAfter = v end)
-    closeSlider:SetPoint("LEFT", closeLabel, "RIGHT", 10, 0)
 
     function refresh()
         tabs:Set(mode)
@@ -335,9 +353,7 @@ Main.RegisterPage("raidcheck", function(page)
             refreshCheck()
         else
             refreshCategories()
-            popupSeg:Set(db.popup or "all")
             durSlider:Set(db.minDurability or 50)
-            closeSlider:Set(db.closeAfter or 8)
         end
     end
 

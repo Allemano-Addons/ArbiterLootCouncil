@@ -1,9 +1,8 @@
 -- RaidUse: whether the loot master uses Arbiter Loot Council in this raid.
 --
 -- A box asks "Loot Council or Soft Reserve?" (or No) when master loot is set and you become the master looter, in a raid
--- or a party (again each time the master looter changes to you), and each time you enter a raid instance as the loot
--- master (the leader when master loot is off). No pauses ALC for you as loot master: nothing goes on the loot list, no auto loot,
--- no sessions. Raiders are not affected: they only answer sessions, and none start. The answer lasts until you leave
+-- or a party (again each time the master looter changes to you). Entering a raid instance does not ask. No pauses ALC for
+-- you as loot master: nothing goes on the loot list, no auto loot, no sessions. Raiders are not affected: they only answer sessions, and none start. The answer lasts until you leave
 -- the group or are asked again, also over a /reload; /alc on and /alc off change it by hand.
 --
 -- Loot Council or Soft Reserve: the Loot window offers only that way to start. Without a choice (/alc on, or the question
@@ -24,7 +23,6 @@ LibStub("AceEvent-3.0"):Embed(RaidUse)
 local POPUP = "ARBITER_USE_IN_RAID"
 local POPUP_MODE = "ARBITER_LC_OR_SR"
 local lastMasterLooter = false -- the master looter last seen; false = not looked yet (login), nil = no master loot
-local inRaidInstance = false
 
 -- The answers, per character (lower-case name): { on = boolean, mode = "LC" | "SR" | nil }. Kept in the saved variables so a /reload keeps them.
 local function answers()
@@ -132,6 +130,11 @@ function RaidUse:OnLootMethodChanged()
 		return
 	end
 	local current = masterLooter()
+	-- While zoning the game can say "master loot" before it knows who: that is no change.
+	if not current and ALC.Council.IsMasterLootMethod((ALC.Council.GetLootMethodInfo())) then
+		Debug:Log("RaidUse", "master loot, but the master looter is not known yet: no question")
+		return
+	end
 	local was = lastMasterLooter
 	lastMasterLooter = current
 	if was == false then
@@ -148,40 +151,20 @@ function RaidUse:OnLootMethodChanged()
 	end
 end
 
--- A new zone: ask when we have just entered a raid instance as the loot master. A /reload inside it does not ask.
-function RaidUse:OnZone(isReload)
-	local inInstance, kind = false, nil
-	if IsInInstance then inInstance, kind = IsInInstance() end
-	local now = inInstance and kind == "raid" or false
-	local was = inRaidInstance
-	inRaidInstance = now
-	if isReload or not now or was then return end
-	if not IsInGroup() then
-		Debug:Log("RaidUse", "entered a raid instance alone: no question")
-	elseif not ALC.Council:AmLootMaster() then
-		Debug:Log("RaidUse", "entered a raid instance, the loot master is %s: no question", tostring(ALC.Council:GetLootMaster()))
-	else
-		Debug:Log("RaidUse", "entered a raid instance as the loot master")
-		self:Ask()
-	end
-end
-
 -- /alc debug raiduse: what RaidUse sees right now.
 function RaidUse:Report()
 	local method = ALC.Council.GetLootMethodInfo()
 	ALC:Print("ALC in this raid: %s (ask: %s)", self:IsActive() and (self:GetMode() or "on") or "off", tostring(ALC.Settings:GetAskRaidUse()))
 	ALC:Print("group=%s raid=%s, loot method=%s, master loot=%s, master looter=%s", tostring(IsInGroup()), tostring(IsInRaid()),
 		tostring(method), tostring(ALC.Council.IsMasterLootMethod(method)), tostring(masterLooter()))
-	ALC:Print("loot master=%s (you: %s), last master looter seen=%s, in a raid instance=%s",
-		tostring(ALC.Council:GetLootMaster()), tostring(ALC:PlayerName()), tostring(lastMasterLooter), tostring(inRaidInstance))
+	ALC:Print("loot master=%s (you: %s), last master looter seen=%s",
+		tostring(ALC.Council:GetLootMaster()), tostring(ALC:PlayerName()), tostring(lastMasterLooter))
 end
 
 function RaidUse:Init()
-	self:RegisterEvent("PLAYER_ENTERING_WORLD", function(_, _, isReloadingUi)
+	self:RegisterEvent("PLAYER_ENTERING_WORLD", function()
 		if lastMasterLooter == false then lastMasterLooter = IsInGroup() and masterLooter() or nil end
-		RaidUse:OnZone(isReloadingUi)
 	end)
-	self:RegisterEvent("ZONE_CHANGED_NEW_AREA", function() RaidUse:OnZone(false) end)
 	self:RegisterEvent("PARTY_LOOT_METHOD_CHANGED", function() RaidUse:OnLootMethodChanged() end)
 	self:RegisterEvent("GROUP_ROSTER_UPDATE", function()
 		if not IsInGroup() then

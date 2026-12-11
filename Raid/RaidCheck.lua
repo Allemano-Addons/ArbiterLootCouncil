@@ -28,6 +28,8 @@ RaidCheck.DEFAULTS = {
     { id = "rune", short = "Rune", name = "Rune", on = false, match = "" },
     { id = "int", short = "Int", name = "Arcane Intellect", on = true, match = "Arcane Intellect, Arcane Brilliance" },
     { id = "stam", short = "Stam", name = "Fortitude", on = true, match = "Power Word: Fortitude, Prayer of Fortitude" },
+    { id = "shadow", short = "Shadow", name = "Shadow Protection", on = true, optional = true,
+        match = "Shadow Protection, Prayer of Shadow Protection" },
     { id = "motw", short = "MotW", name = "Mark of the Wild", on = true, match = "Mark of the Wild, Gift of the Wild" },
     { id = "spirit", short = "Spirit", name = "Divine Spirit", on = true, optional = true, match = "Divine Spirit, Prayer of Spirit" },
     { id = "ap", short = "AP", name = "Attack power", on = false, optional = true, match = "Battle Shout, Trueshot Aura" },
@@ -101,6 +103,20 @@ function RaidCheck.TurnOffAP(settings)
     settings.turnedOffAP = true
     for _, c in ipairs(settings.categories) do
         if c.id == "ap" then c.on = false end
+    end
+end
+
+-- Shadow Protection is a category since 0.9.5: added once to saved lists, after Fortitude.
+function RaidCheck.AddShadowProtection(settings)
+    if settings.addedShadow then return end
+    settings.addedShadow = true
+    local at = #settings.categories + 1
+    for i, c in ipairs(settings.categories) do
+        if c.id == "shadow" then return end
+        if c.id == "stam" then at = i + 1 end
+    end
+    for _, c in ipairs(RaidCheck.DEFAULTS) do
+        if c.id == "shadow" then tinsert(settings.categories, at, CopyTable(c)) end
     end
 end
 

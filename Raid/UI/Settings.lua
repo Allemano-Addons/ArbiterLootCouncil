@@ -110,6 +110,7 @@ Main.RegisterPage("appearance", function(page)
     p:Row("Background", nil, alpha, 8)
     local scale = W.Slider(page, 70, 130, 5, 200, function(v) return v .. "%" end,
         function(v) set("scale", v / 100) end)
+    scale.commitOnRelease = true
     scale.refresh = function() scale:Set(floor((s.scale or 1) * 100 + 0.5)) end
     p:Row("Window scale", nil, scale, 8)
     local reset = W.Button(page, "Reset", nil, function() Main.ResetPosition() end, 26)

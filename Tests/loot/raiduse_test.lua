@@ -69,42 +69,26 @@ return function(check, H)
 	check("master loot off asks nothing", #shown == 2)
 	masterLooter = "Tester Moo" -- as before, without a new event
 
-	-- Entering a raid instance
-	zone = { true, "raid" }
-	RU:OnZone(false)
-	check("entering a raid instance as the loot master asks", #shown == 3)
-	RU:OnZone(false)
-	check("a new area inside it asks nothing more", #shown == 3)
-	zone = { false, nil }
-	RU:OnZone(false)
-	zone = { true, "raid" }
-	RU:OnZone(true)
-	check("a /reload inside does not ask", #shown == 3)
-	zone = { false, nil }
-	RU:OnZone(false)
-	zone = { true, "party" }
-	RU:OnZone(false)
-	check("a dungeon asks nothing", #shown == 3)
-	zone = { false, nil }
-	RU:OnZone(false)
-	method, masterLooter, leader = 3, nil, "Ashvane Moo"
-	zone = { true, "raid" }
-	RU:OnZone(false)
-	check("not the loot master: no question", #shown == 3)
-	leader = "Tester Moo"
-	zone = { false, nil }
-	RU:OnZone(false)
-	zone = { true, "raid" }
-	RU:OnZone(false)
-	check("the raid leader is the loot master without master loot, and is asked", #shown == 4)
+	-- Entering a raid instance asks nothing: only master loot being set does.
+	check("there is no question for a new zone", RU.OnZone == nil)
+	-- While zoning the game can say master loot before it knows who.
+	masterLooter = nil
+	method = 2
+	local real = ALC.Council.IsMasterLootMethod
+	ALC.Council.IsMasterLootMethod = function() return true end
+	RU:OnLootMethodChanged()
+	ALC.Council.IsMasterLootMethod = real
+	masterLooter = "Tester Moo"
+	RU:OnLootMethodChanged()
+	check("a moment without a name asks nothing again", #shown == 3)
 
 	-- The setting
 	ALC.Settings:SetAskRaidUse(false)
-	zone = { false, nil }
-	RU:OnZone(false)
-	zone = { true, "raid" }
-	RU:OnZone(false)
-	check("with the setting off nothing is asked and ALC is on", #shown == 4 and RU:IsActive())
+	masterLooter = "Ashvane Moo"
+	RU:OnLootMethodChanged()
+	masterLooter = "Tester Moo"
+	RU:OnLootMethodChanged()
+	check("with the setting off nothing is asked and ALC is on", #shown == 3 and RU:IsActive())
 	ALC.Settings:SetAskRaidUse(true)
 
 	-- By hand, over a /reload, and after the group

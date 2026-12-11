@@ -179,7 +179,13 @@ local function renderRow(row, info, waiting)
 	local cc = info.class and UI.ClassColor(info.class) or c.text
 	row.name:SetTextColor(cc[1], cc[2], cc[3], 1)
 	row.name:SetText(info.name)
-	row.version:SetText(info.addon and (info.addon .. (info.proto and string.format(" (v%d)", info.proto) or "")) or "\226\128\148")
+	local version = info.arbiter
+	if not version and info.addon then
+		-- Arbiter says its own version since 0.9.5.
+		version = ALC.Comm.ArbiterVersion() and L["0.9.4 or older"]
+			or (info.addon .. (info.proto and string.format(" (v%d)", info.proto) or ""))
+	end
+	row.version:SetText(version or "\226\128\148")
 	local state = STATUS_TEXT[info.status]
 	local text, color = state.text, state.color
 	if info.status == "none" and waiting then text, color = L["Waiting..."], c.muted end
@@ -214,7 +220,7 @@ function VersionWindow:Refresh()
 		if counts[info.status] then counts[info.status] = counts[info.status] + 1 end
 	end
 	local withAddon = total - counts.none - counts.incompatible
-	frame.mine:SetText(string.format(L["Your version: %s (protocol v%d)"], ALC.version, ALC.PROTOCOL_VERSION))
+	frame.mine:SetText(string.format(L["Your version: %s (protocol v%d)"], ALC.Comm.ArbiterVersion() or ALC.version, ALC.PROTOCOL_VERSION))
 	if total <= 1 then
 		frame.summary:SetText(L["You are not in a group."])
 		frame.summary:SetTextColor(c.muted[1], c.muted[2], c.muted[3], 1)
