@@ -225,7 +225,7 @@ return function(check, H)
 	----------------------------------------------------------------------------
 	local incoming = { days = 30, full = true, players = { player("Veyra Moo", 2, { award(200, "BiS", 1) }) } }
 	check("only the loot master may send it", Comm:Process(env("RECENT", sid, nil, incoming), "WHISPER", "Veyra Moo") == false)
-	check("and only over a whisper", Comm:Process(env("RECENT", sid, 500, incoming), "RAID", ME) == false)
+	check("and by whisper or to the group, never the guild", Comm:Process(env("RECENT", sid, 500, incoming), "GUILD", ME) == false)
 	Sessions:Cancel("done")
 	check("the figures are forgotten when the session ends", Recent:GetDays() == nil and Recent:Get("Veyra Moo") == 0)
 	byRow = nil

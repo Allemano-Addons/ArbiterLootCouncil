@@ -118,6 +118,7 @@ dofile("Tests/loot/transfers_test.lua")(check, H)
 dofile("Tests/loot/srsession_test.lua")(check, H)
 dofile("Tests/loot/raiduse_test.lua")(check, H)
 dofile("Tests/loot/dock_test.lua")(check, H)
+dofile("Tests/loot/batch_test.lua")(check, H)
 
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

@@ -70,12 +70,20 @@ local function flatten()
 	return flat
 end
 
--- The loot master keeps the lists so they survive a /reload (see Sessions).
+-- The loot master keeps the lists so they survive a /reload (see Sessions). Saving copies every
+-- answer, and they come by the hundred, so it happens a moment later, once for all of them.
+local persistPending = false
 local function persist()
-	local session = ALC.Sessions:GetSession()
-	if session and session.isLM then
-		ALC.Settings:GetSessionStore().candidates = flatten()
+	if persistPending then return end
+	persistPending = true
+	local function save()
+		persistPending = false
+		local session = ALC.Sessions:GetSession()
+		if session and session.isLM then
+			ALC.Settings:GetSessionStore().candidates = flatten()
+		end
 	end
+	if C_Timer and C_Timer.After then C_Timer.After(0.5, save) else save() end
 end
 
 local function changed()
@@ -181,7 +189,7 @@ end
 -- Loot master: RESPONSE in, CANDIDATE_UPDATE out
 --------------------------------------------------------------------------------
 local function send(session, item, entry)
-	ALC.Comm:SendCouncil(ALC.Council:GetReachableCouncil(), "CANDIDATE_UPDATE", session.sid, copyEntry(entry, item))
+	ALC.Comm:CouncilUpdate("CANDIDATE_UPDATE", session.sid, item .. "|" .. strlower(entry.name), copyEntry(entry, item))
 end
 
 -- The random roll of a new candidate: 1 to 100, and a number nobody else of the item has

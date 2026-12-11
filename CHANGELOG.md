@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.4-beta
+**Fixes from the first raid. Everybody should update, above all the loot master and the council:** in a raid of more than 10, a council member on an older version does not get the answers.
+
+- **Fix: the whole raid lagged on a ready check.** Everybody asked everybody for a report, which in a raid of 40 meant thousands of messages. Now each player sends one report, and the list is updated at most twice a second.
+- **Fix: the council did not see all the answers.** The loot master whispered every answer to every council member, and the answers piled up behind each other for minutes. In a large raid they are now sent together, those who want the item first.
+- **Fix: long messages sent at the same time could get mixed up and be lost.**
+- **Fix: the loot history was sent again at every session** and slowed everything else down. It is now sent at most once every two hours.
+- **Less memory use** during a raid: the lists and windows are updated once for many changes, not once for each.
+
 ## 0.9.3-beta
 - **Choose the text size of your notes.** The **Text size** slider at the top of the Notes page changes the note window and the preview. Everybody picks their own.
 

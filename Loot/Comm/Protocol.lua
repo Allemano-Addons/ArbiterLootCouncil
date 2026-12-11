@@ -271,6 +271,52 @@ specs.CANDIDATE_UPDATE = {
 	validate = function(c) return checkCandidate(c) end,
 }
 
+-- In a raid the loot master gathers the changes for the council and sends them together, once, to
+-- the group (only the council reads them). `players` holds { name, class, rank, rankIndex } once each;
+-- an answer is { player, item, response, roll, gear, note } with false for what there is none of.
+function Protocol.batchEntry(p, a)
+	if type(a) ~= "table" then return nil end
+	local who = type(p.players) == "table" and p.players[a[1]]
+	if type(who) ~= "table" then return nil end
+	return {
+		name = who[1], class = who[2], rank = who[3] or nil, rankIndex = who[4] or nil,
+		item = a[2], response = a[3], roll = a[4] or nil, gear = a[5] or {}, note = a[6] or nil,
+	}
+end
+
+local function checkVoteUpdate(p)
+	if type(p) ~= "table" then return fail("bad vote") end
+	local ok, reason = checkItemIndex(p)
+	if not ok then return fail(reason) end
+	if not isName(p.candidate) then return fail("bad candidate") end
+	ok, reason = checkVoters(p.voters)
+	if not ok then return fail(reason) end
+	if not isInt(p.votes, 0, C.MAX_COUNCIL) or p.votes ~= #p.voters then
+		return fail("votes does not match voters")
+	end
+	return true
+end
+
+specs.COUNCIL_BATCH = {
+	allowed = "lm", channel = "GROUP", sid = "active", seq = true,
+	validate = function(p)
+		if not isArray(p.players, C.MAX_BATCH) or not isArray(p.answers, C.MAX_BATCH) or not isArray(p.votes, C.MAX_BATCH) then
+			return fail("bad batch")
+		end
+		for _, a in ipairs(p.answers) do
+			local entry = Protocol.batchEntry(p, a)
+			if not entry then return fail("bad batch answer") end
+			local ok, reason = checkCandidate(entry)
+			if not ok then return fail(reason) end
+		end
+		for _, vote in ipairs(p.votes) do
+			local ok, reason = checkVoteUpdate(vote)
+			if not ok then return fail(reason) end
+		end
+		return true
+	end,
+}
+
 specs.VOTE = {
 	allowed = "council", channel = "WHISPER", sid = "active", seq = false,
 	validate = function(p)
@@ -379,8 +425,9 @@ local function checkRecent(p)
 	return true
 end
 
+-- In a large raid it goes once to the group instead of a whisper to each council member.
 specs.RECENT = {
-	allowed = "lm", channel = "WHISPER", sid = "active", seq = true,
+	allowed = "lm", channel = "WHISPER", alsoGroup = true, sid = "active", seq = true,
 	validate = checkRecent,
 }
 

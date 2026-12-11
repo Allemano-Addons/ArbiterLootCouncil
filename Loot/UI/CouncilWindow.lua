@@ -2152,8 +2152,19 @@ function CouncilWindow:Init()
 	if C_Timer and C_Timer.NewTicker then
 		C_Timer.NewTicker(30, function() if activeTab == "trades" then CouncilWindow:Refresh() end end)
 	end
-	register(self, "ALC_CANDIDATES_CHANGED", refresh)
-	register(self, "ALC_VOTING_CHANGED", refresh)
+	-- Answers and votes come in bursts: the table is drawn once for all that arrived.
+	local waiting = false
+	local function refreshSoon()
+		if waiting then return end
+		waiting = true
+		local function draw()
+			waiting = false
+			CouncilWindow:Refresh()
+		end
+		if C_Timer and C_Timer.After then C_Timer.After(0.2, draw) else draw() end
+	end
+	register(self, "ALC_CANDIDATES_CHANGED", refreshSoon)
+	register(self, "ALC_VOTING_CHANGED", refreshSoon)
 	register(self, "ALC_LOOT_CHANGED", refresh)
 	register(self, "ALC_AWARDS_ANNOUNCED", refresh)
 	register(self, "ALC_RECENT_CHANGED", refresh)

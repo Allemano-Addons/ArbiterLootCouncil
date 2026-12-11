@@ -678,8 +678,12 @@ end
 --------------------------------------------------------------------------------
 -- History sync: the loot master's awards to the council, so nobody has gaps
 --------------------------------------------------------------------------------
-local SYNC_REPLY_WAIT = 30 -- seconds: one reply per council member in this time
+-- The history is long (dozens of addon messages per council member), and while it is on its way the
+-- answers of a session wait behind it. So it goes once, not at every session.
+local SYNC_REPLY_WAIT = 3600  -- seconds: one reply per council member in this time
+local SYNC_ASK_EVERY = 7200   -- seconds before a council member asks the same loot master again
 local lastSyncReply = {}
+local askedSync = {} -- loot master -> when we asked
 
 local function hexOf(color)
 	if type(color) == "string" and string.match(color, "^%x%x%x%x%x%x$") then return color end
@@ -789,8 +793,12 @@ function Awards:RequestLogSync()
 	if ALC.Council:AmLootMaster() or not ALC.Council:AmCouncil() then return false end
 	local lm = ALC.Council:GetLootMaster()
 	if not lm then return false end
+	local now = GetTime()
+	if askedSync[lm] and now - askedSync[lm] < SYNC_ASK_EVERY then return false end
 	local days = math.max(30, ALC.Settings:GetRecentDays())
-	return ALC.Comm:SendWhisper(lm, "LOG_SYNC_REQUEST", nil, { days = days }) and true or false
+	if not ALC.Comm:SendWhisper(lm, "LOG_SYNC_REQUEST", nil, { days = days }) then return false end
+	askedSync[lm] = now
+	return true
 end
 
 -- Notes in the log that the winner now has the item (a trade went through, or the game handed it

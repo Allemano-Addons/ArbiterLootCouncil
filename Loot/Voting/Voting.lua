@@ -178,7 +178,7 @@ end
 
 local function broadcast(session, item, candidate)
 	local voters = votersFor(item, candidate)
-	ALC.Comm:SendCouncil(ALC.Council:GetReachableCouncil(), "VOTE_UPDATE", session.sid,
+	ALC.Comm:CouncilUpdate("VOTE_UPDATE", session.sid, item .. "|" .. strlower(candidate),
 		{ item = item, candidate = candidate, votes = #voters, voters = voters })
 end
 

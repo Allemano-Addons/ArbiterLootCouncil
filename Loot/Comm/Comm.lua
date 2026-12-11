@@ -222,7 +222,9 @@ local function senderAllowed(spec, sender)
 end
 
 local function channelMatches(spec, distribution)
-	if spec.channel == "WHISPER" then return distribution == "WHISPER" end
+	if spec.channel == "WHISPER" then
+		return distribution == "WHISPER" or (spec.alsoGroup and GROUP_DISTRIBUTIONS[distribution] == true)
+	end
 	return GROUP_DISTRIBUTIONS[distribution] == true
 end
 
@@ -466,7 +468,9 @@ local ALERT_TYPES = {
 	RESPONSE = true, CANDIDATE_UPDATE = true, VOTE = true, VOTE_UPDATE = true,
 	AWARD = true, AWARD_REVOKE = true, SESSION_PAUSE = true,
 }
-local function priorityOf(t) return ALERT_TYPES[t] and "ALERT" or "NORMAL" end
+-- A message longer than one addon message is sent in parts, and the parts of two such messages to
+-- the same place must not mix (both are lost then). So only those that fit in one may go ahead.
+local function priorityOf(t, message) return (ALERT_TYPES[t] and #message < 255) and "ALERT" or "NORMAL" end
 
 -- Broadcast to the group (RAID, or PARTY in a party). Always delivered locally too.
 function Comm:SendRaid(t, sid, p)
@@ -476,7 +480,7 @@ function Comm:SendRaid(t, sid, p)
 	local message = AceSerializer:Serialize(env)
 	local channel = self:GetGroupChannel()
 	if channel then
-		self:SendCommMessage(ALC.PREFIX, message, channel, nil, priorityOf(t))
+		self:SendCommMessage(ALC.PREFIX, message, channel, nil, priorityOf(t, message))
 	end
 	enqueueLoopback(message, channel or "RAID")
 	return true
@@ -498,8 +502,16 @@ function Comm:SendWhisper(target, t, sid, p)
 	local env = prepare(t, sid, p, "WHISPER")
 	if not env then return false end
 	commit(env)
-	deliverWhisper(self, AceSerializer:Serialize(env), target, priorityOf(t))
+	local message = AceSerializer:Serialize(env)
+	deliverWhisper(self, message, target, priorityOf(t, message))
 	return true
+end
+
+Comm.BATCH_GROUP_SIZE = 10 -- larger raids gather; smaller groups send each change by itself
+
+-- Is the group so large that whispers to each council member would take too long?
+local function largeRaid()
+	return IsInRaid() and GetNumGroupMembers() > Comm.BATCH_GROUP_SIZE
 end
 
 -- One whisper per target, all carrying the same seq. Used for council-only updates.
@@ -508,16 +520,148 @@ function Comm:SendCouncil(targets, t, sid, p)
 	if not env then return false end
 	commit(env)
 	local message = AceSerializer:Serialize(env)
+	local channel = Protocol.specs[t].alsoGroup and largeRaid() and self:GetGroupChannel()
+	if channel then
+		self:SendCommMessage(ALC.PREFIX, message, channel, nil, priorityOf(t, message))
+		for _, target in ipairs(targets) do
+			if ALC:SameName(target, me()) then enqueueLoopback(message, "WHISPER") break end
+		end
+		return true
+	end
 	local sent = {}
 	for _, target in ipairs(targets) do
 		local name = ALC:NormalizeName(target)
 		local key = name and strlower(name)
 		if key and not sent[key] then
 			sent[key] = true
-			deliverWhisper(self, message, name, priorityOf(t))
+			deliverWhisper(self, message, name, priorityOf(t, message))
 		end
 	end
 	return true
+end
+
+--------------------------------------------------------------------------------
+-- Changes for the council (candidates and vote counts)
+--------------------------------------------------------------------------------
+-- The game lets about one addon message a second through. A whisper per change and council member
+-- fills minutes of that in a raid, and answers reach the council late or never. So in a raid the
+-- changes are gathered and go to the group, many in one message, one message at a time.
+local BATCH_DELAY = 1.5    -- seconds changes are gathered before they are sent
+local BATCH_GIVE_UP = 30   -- seconds to wait for the previous message to leave
+
+local pending, pendingCount = {}, 0 -- key -> { t, sid, p, order }
+local order = 0
+local scheduled, inFlight = false, false
+local flush
+
+local function schedule()
+	if scheduled or inFlight or pendingCount == 0 then return end
+	scheduled = true
+	C_Timer.After(BATCH_DELAY, function()
+		scheduled = false
+		flush()
+	end)
+end
+
+flush = function()
+	if pendingCount == 0 or inFlight then return end
+	local sid = ALC.Sessions and ALC.Sessions:GetActiveSid()
+	local list = {}
+	for key, change in pairs(pending) do
+		if change.sid == sid then
+			change.key = key
+			list[#list + 1] = change
+		else
+			pending[key], pendingCount = nil, pendingCount - 1 -- that session is over
+		end
+	end
+	if #list == 0 then return end
+	-- Votes and those who want the item first, passes last.
+	local function rank(change) return change.p.response == "PASS" and 1 or 0 end
+	table.sort(list, function(a, b)
+		if rank(a) ~= rank(b) then return rank(a) < rank(b) end
+		return a.order < b.order
+	end)
+
+	local players, playerOf, answers, votes = {}, {}, {}, {}
+	local max = ALC.Constants.MAX_BATCH
+	for _, change in ipairs(list) do
+		local p = change.p
+		local taken = false
+		if change.t == "VOTE_UPDATE" then
+			if #votes < max then
+				votes[#votes + 1] = p
+				taken = true
+			end
+		elseif #answers < max then
+			local key = strlower(p.name)
+			if not playerOf[key] then
+				players[#players + 1] = { p.name, p.class, p.rank or false, p.rankIndex or false }
+				playerOf[key] = #players
+			end
+			-- Nobody needs to see what somebody who passed is wearing.
+			local gear = p.response ~= "PASS" and p.gear and #p.gear > 0 and p.gear or false
+			answers[#answers + 1] = { playerOf[key], p.item, p.response, p.roll or false, gear, p.note or false }
+			taken = true
+		end
+		if taken then pending[change.key], pendingCount = nil, pendingCount - 1 end
+	end
+
+	local env = prepare("COUNCIL_BATCH", sid, { players = players, answers = answers, votes = votes }, "GROUP")
+	local channel = Comm:GetGroupChannel()
+	if not env or not channel then return end
+	commit(env)
+	local message = AceSerializer:Serialize(env)
+	inFlight = true
+	local mine = {}
+	Comm.batchInFlight = mine
+	local function done()
+		if Comm.batchInFlight ~= mine then return end
+		Comm.batchInFlight = nil
+		inFlight = false
+		schedule()
+	end
+	Comm:SendCommMessage(ALC.PREFIX, message, channel, nil, "NORMAL", function(_, sent, total)
+		if sent >= total then done() end
+	end)
+	C_Timer.After(BATCH_GIVE_UP, done)
+end
+
+-- Loot master: a change the council needs (CANDIDATE_UPDATE or VOTE_UPDATE). `key` names what it
+-- is about, so a newer change replaces one that has not left yet.
+function Comm:CouncilUpdate(t, sid, key, p)
+	local targets = ALC.Council:GetReachableCouncil()
+	if not largeRaid() then
+		return self:SendCouncil(targets, t, sid, p)
+	end
+	-- We see it at once.
+	ALC.Events:Fire("ALC_COMM_" .. t, me(), sid, p, nil, "WHISPER")
+	local others = false
+	for _, name in ipairs(targets) do
+		if not ALC:SameName(name, me()) then others = true break end
+	end
+	if not others then return true end
+	key = t .. "|" .. key
+	if not pending[key] then
+		pendingCount = pendingCount + 1
+		order = order + 1
+	end
+	pending[key] = { t = t, sid = sid, p = p, order = pending[key] and pending[key].order or order }
+	schedule()
+	return true
+end
+
+local function onBatch(_, sender, sid, p, seq, distribution)
+	if ALC:SameName(sender, me()) then return end -- our own, back to us: we have it already
+	local count = ALC.Sessions and ALC.Sessions.GetItemCount and ALC.Sessions:GetItemCount()
+	local function known(item) return not count or item <= count end
+	for _, a in ipairs(p.answers) do
+		local entry = Protocol.batchEntry(p, a)
+		if known(entry.item) then ALC.Events:Fire("ALC_COMM_CANDIDATE_UPDATE", sender, sid, entry, seq, distribution) end
+	end
+	for _, vote in ipairs(p.votes) do
+		if known(vote.item) then ALC.Events:Fire("ALC_COMM_VOTE_UPDATE", sender, sid, vote, seq, distribution) end
+	end
 end
 
 --------------------------------------------------------------------------------
@@ -591,6 +735,8 @@ function Comm:Init()
 	for sid, seq in pairs(ALC.Settings:GetSeqStore()) do nextSeq:set(sid, seq) end
 	self:RegisterComm(ALC.PREFIX, "OnCommReceived")
 	self:RegisterEvent("GROUP_ROSTER_UPDATE", "InvalidateRoster")
+
+	ALC.Events.Register(self, "ALC_COMM_COUNCIL_BATCH", onBatch)
 
 	ALC.Events.Register(self, "ALC_COMM_VERSION_REQUEST", function(_, sender)
 		self:SendWhisper(sender, "VERSION", nil, { addon = ALC.version, proto = Protocol.VERSION })

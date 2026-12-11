@@ -395,11 +395,18 @@ function Bridge.Init()
 		-- a moment for the last answers (ALC still takes those sent just before the timer ended)
 		if C_Timer and C_Timer.After then C_Timer.After(3.5, go) else go() end
 	end)
+	local waiting = false
 	ALC.Events.Register(Bridge, "ALC_CANDIDATES_CHANGED", function()
-		if SoftRes.Controller.live then
-			Bridge.Sync()
-			if ASR.SessionWindow then ASR.SessionWindow:Refresh() end
+		if waiting or not SoftRes.Controller.live then return end
+		waiting = true
+		local function sync() -- once for all the answers that arrived together
+			waiting = false
+			if SoftRes.Controller.live then
+				Bridge.Sync()
+				if ASR.SessionWindow then ASR.SessionWindow:Refresh() end
+			end
 		end
+		if C_Timer and C_Timer.After then C_Timer.After(0.2, sync) else sync() end
 	end)
 	ALC.Events.Register(Bridge, "ALC_SESSION_PAUSED", function()
 		if SoftRes.Controller.live and ASR.SessionWindow then ASR.SessionWindow:Refresh() end

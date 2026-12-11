@@ -1372,8 +1372,9 @@ end)
 step("raid check: ART reports for oil and durability", function()
     fire("CHAT_MSG_ADDON", "ART", "1|RCR|1|1|1|87|1|1800", "RAID", "Kogosh Boll")
     fire("CHAT_MSG_ADDON", "ART", "1|RCR|1|1|1|40|0|", "RAID", "Whissel Ljud")
+    advance(1) -- reports are gathered, then one scan
     local res = RaidCheck.Last()
-    assert(cellOf(res, "Kogosh Boll", "dur").text == "87%" and cellOf(res, "Kogosh Boll", "oil").text == "30m", "Kogosh report")
+    assert(cellOf(res, "Kogosh Boll", "dur").text == "87%" and cellOf(res, "Kogosh Boll", "oil").text == "29m", "Kogosh report")
     assert(cellOf(res, "Whissel Ljud", "dur").state == "no" and cellOf(res, "Whissel Ljud", "oil").state == "no", "Whissel report")
     assert(cellOf(res, "Nobody Here", "oil").state == "unknown", "no ART = unknown")
 end)
@@ -1387,18 +1388,22 @@ step("raid check: ready check opens its own window, reports go out, answers are 
     local kinds = {}
     for _, m in ipairs(sent) do kinds[#kinds + 1] = m.text:match("^1|(%u+)|") end
     local k = table.concat(kinds, ",")
-    assert(k:find("RCR") and k:find("RCQ"), "sent: " .. k)
+    -- Our report, and no question to the others: with 40 players that was thousands of messages.
+    assert(k:find("RCR") and not k:find("RCQ"), "sent: " .. k)
     local own = RaidCheck.Last()
     assert(cellOf(own, "Allemano Moo", "dur").text == "50%" and cellOf(own, "Allemano Moo", "oil").text == "20m", "own report")
     assert(cellOf(own, "Allemano Moo", "ready").state == "yes", "initiator is ready")
     fire("READY_CHECK_CONFIRM", "raid2", true)
     fire("READY_CHECK_CONFIRM", "raid3", false)
+    advance(1)
     local res = RaidCheck.Last()
     assert(cellOf(res, "Kogosh Boll", "ready").state == "yes" and cellOf(res, "Whissel Ljud", "ready").state == "no", "answers")
     sent = {}
     fire("CHAT_MSG_ADDON", "ART", "1|RCQ|9|1|1|", "RAID", "Kogosh Boll")
     assert(sent[1] and sent[1].text:find("|RCR|.*50|1|1200$"), "no answer to a report request")
     sent = {}
+    for i = 1, 20 do fire("CHAT_MSG_ADDON", "ART", "1|RCQ|" .. (10 + i) .. "|1|1|", "RAID", "Whissel Ljud") end
+    assert(#sent == 0, "asked again at once: no new answer, got " .. #sent)
     advance(4)
 end)
 step("ready window: timer, tooltips, live buffs, closing", function()
@@ -1501,8 +1506,9 @@ step("raid check: buffs of far away ART users come from their own report", funct
     sent = {}
     invisible.raid3 = true
     fire("CHAT_MSG_ADDON", "ART", "1|RCA|4|1|1|17628:3600,10157:0,99999:10", "RAID", "Whissel Ljud")
+    advance(1)
     local res = RaidCheck.Last()
-    assert(cellOf(res, "Whissel Ljud", "flask").text == "60m", "reported flask: " .. cellOf(res, "Whissel Ljud", "flask").text)
+    assert(cellOf(res, "Whissel Ljud", "flask").text == "59m", "reported flask: " .. cellOf(res, "Whissel Ljud", "flask").text)
     assert(cellOf(res, "Whissel Ljud", "int").state == "yes", "reported int")
     assert(cellOf(res, "Whissel Ljud", "flask").aura.icon == 18628, "icon from the spell ID")
     for _, r in ipairs(res.rows) do if r.name == "Whissel Ljud" then assert(r.remote, "row not marked as reported") end end

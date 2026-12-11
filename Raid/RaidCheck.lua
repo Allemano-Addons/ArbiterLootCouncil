@@ -201,6 +201,18 @@ local auraReports = {} -- [nameKey] = { list = { { id, left } }, t }: ART users'
 local scan         -- last result, see RaidCheck.Scan
 local REPORT_MAX_AGE = 300 -- a buff report older than this is not used
 
+-- A full scan reads every buff of everybody, and in a raid reports and answers arrive by the
+-- dozen: they ask for a scan, and at most two are made a second.
+local scanPending
+local function requestScan()
+    if scanPending or not scan then return end
+    scanPending = true
+    C_Timer.After(0.5, function()
+        scanPending = nil
+        ART:Call("raid check", RaidCheck.Scan)
+    end)
+end
+
 -- Buffs of a player who is too far away to read, from their own ART report.
 local function reportedAuras(key)
     local r = auraReports[key]
@@ -429,7 +441,7 @@ ART.Comm.Register("RCA", function(sender, payload)
         list[#list + 1] = { id = tonumber(id), left = tonumber(left) }
     end
     auraReports[ART.Compat.NameKey(sender)] = { list = list, t = GetTime() }
-    if scan then RaidCheck.Scan() end
+    requestScan()
 end)
 
 ART.Comm.Register("RCR", function(sender, payload)
@@ -438,11 +450,17 @@ ART.Comm.Register("RCR", function(sender, payload)
     local weapon -- nil = their client could not tell
     if mh == "1" then weapon = true elseif mh == "0" then weapon = false end
     reports[ART.Compat.NameKey(sender)] = { dur = tonumber(dur), mh = weapon, mhLeft = tonumber(left), t = GetTime() }
-    if scan then RaidCheck.Scan() end
+    requestScan()
 end)
 
--- The leader's "Scan" asks every ART user for a fresh report.
+-- The leader's "Scan" asks every ART user for a fresh report. One answer covers everybody who
+-- asks (it goes to the group), so more questions within a few seconds are not answered again.
+local ANSWER_EVERY = 10
+local lastAnswer
 ART.Comm.Register("RCQ", function(_, _, channel)
+    local now = GetTime()
+    if lastAnswer and now - lastAnswer < ANSWER_EVERY then return end
+    lastAnswer = now
     sendReport(channel)
 end)
 
@@ -473,17 +491,19 @@ ART:RegisterEvent("READY_CHECK", function(_, initiator, timeLeft)
     if IsInGroup() then sendReport() end
     local popup = db().popup
     if popup == "all" or (popup == "lead" and ART.Compat.IsLeaderOrAssist()) then
-        RaidCheck.Refresh()
-        if ART.ReadyWindow then ART.ReadyWindow.Start(tonumber(timeLeft) or 30) end
-    elseif scan then
+        -- No question to the others: everybody sends a report by themselves when a ready check
+        -- starts. (Asking too made a raid of 40 send thousands of messages.)
         RaidCheck.Scan()
+        if ART.ReadyWindow then ART.ReadyWindow.Start(tonumber(timeLeft) or 30) end
+    else
+        requestScan()
     end
 end)
 
 ART:RegisterEvent("READY_CHECK_CONFIRM", function(_, unit, isReady)
     local name = unit and ART.Compat.UnitFullName(unit)
     if name then ready[ART.Compat.NameKey(name)] = isReady and true or false end
-    if scan then RaidCheck.Scan() end
+    requestScan()
 end)
 
 ART:RegisterEvent("READY_CHECK_FINISHED", function()
