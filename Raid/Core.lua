@@ -174,12 +174,18 @@ local function initDB()
     db.visual.saved = db.visual.saved or {}
     db.visual.viewer = db.visual.viewer or {}
     db.raidcheck = db.raidcheck or {} -- raid check: categories (editable), options
-    fillDefaults(db.raidcheck, { popup = "all", closeAfter = 8, minDurability = 50, onlyMissing = false, window = {} })
+    fillDefaults(db.raidcheck, { popup = "lead", closeAfter = 8, minDurability = 50, onlyMissing = false, window = {} })
     if not db.raidcheck.categories then db.raidcheck.categories = CopyTable(ART.RaidCheck.DEFAULTS) end
     ART.RaidCheck.Migrate(db.raidcheck.categories)
     ART.RaidCheck.FixElixirList(db.raidcheck)
     ART.RaidCheck.TurnOffAP(db.raidcheck)
     ART.RaidCheck.AddShadowProtection(db.raidcheck)
+    -- Since 0.9.6 the ready check window is for the leader and assistants: those who had it for
+    -- everyone (the old default) are moved once (the raid check page can change it back).
+    if not db.raidcheck.leadPopup then
+        if db.raidcheck.popup == "all" then db.raidcheck.popup = "lead" end
+        db.raidcheck.leadPopup = true
+    end
     db.launcher = db.launcher or {} -- launcher button position, hidden, locked (UI/Launcher.lua)
     db.marks = db.marks or {}       -- mouseover marking: icon order, icons turned off, Ctrl + wheel
     if not db.marks.order then db.marks.order = CopyTable(ART.Marks.DEFAULT_ORDER) end

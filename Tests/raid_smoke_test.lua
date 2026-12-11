@@ -323,7 +323,7 @@ end
 
 step("ADDON_LOADED drops errors from older versions", function()
     -- Somebody who has switched Ctrl + wheel and the toolbar on since they became off by default.
-    ArbiterRaidDB = { quietDefaults = true, marks = { wheel = true }, toolbar = { shown = true }, errors = { { t = 1, where = "ADDON_ACTION_FORBIDDEN", msg = "SetRaidTarget()", v = "0.0.0" } },
+    ArbiterRaidDB = { quietDefaults = true, raidcheck = { popup = "all", leadPopup = true }, marks = { wheel = true }, toolbar = { shown = true }, errors = { { t = 1, where = "ADDON_ACTION_FORBIDDEN", msg = "SetRaidTarget()", v = "0.0.0" } },
         roster = { text = "Old\nRoster" } }
     fire("ADDON_LOADED", "Arbiter")
     assert(#ART.errors == 0, "old error kept")

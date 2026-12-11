@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.6-beta
+- **The ready check window is now shown to the raid leader and assistants only.** If you had it for everyone, it is changed once; pick **Everyone** at the bottom of the raid check page to get it back.
+
 ## 0.9.5-beta
 - **A livelier window.** The menu has an icon for every page and marks the chosen one in color.
 - **New buttons in the top right corner:** a size slider, minimize (the window folds into a small bar) and a clearer close button.

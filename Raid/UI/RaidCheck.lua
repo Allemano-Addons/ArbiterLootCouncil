@@ -135,7 +135,7 @@ Main.RegisterPage("raidcheck", function(page)
 
     local function refreshCheck()
         onlyToggle:Set(db.onlyMissing)
-        popupSeg:Set(db.popup or "all")
+        popupSeg:Set(db.popup or "lead")
         closeSlider:Set(db.closeAfter or 8)
         local result = RaidCheck.Last()
         local cats = result and result.cats or RaidCheck.Enabled()
