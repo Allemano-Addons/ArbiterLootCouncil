@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.7-beta
+- **Summon glow.** When somebody writes **123** in the party or raid chat, their frame in the raid frames glows, so you see who to summon. It works with the game's own raid frames and with EllesmereUI. It stops after 30 seconds, when somebody summons them, or when they leave. Settings, General settings, Advanced, **Summons** has an off switch, the time and a **Test** button (also `/art summonglow`).
+
 ## 0.9.6-beta
 - **The ready check window is now shown to the raid leader and assistants only.** If you had it for everyone, it is changed once; pick **Everyone** at the bottom of the raid check page to get it back.
 

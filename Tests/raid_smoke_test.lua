@@ -517,6 +517,72 @@ step("every page opens", function()
     assert(ART.db.window.page == "pulllog", "last tab not remembered: " .. ART.db.window.page)
     ART.Main.Show("home")
 end)
+step("summon glow: 123 in the group chat lights up the frame", function()
+    local Glow = ART.SummonGlow
+    local function unitFrame(unit, l, b, r, t)
+        local f = CreateFrame("Button")
+        f.unit = unit
+        f.GetLeft, f.GetBottom, f.GetRight, f.GetTop = function() return l end, function() return b end, function() return r end, function() return t end
+        f.GetWidth, f.GetHeight = function() return r - l end, function() return t - b end
+        return f
+    end
+    local frameA = unitFrame("raid2", 0, 0, 80, 30)          -- Kogosh
+    local inner = unitFrame("raid2", 10, 5, 40, 20)          -- a part of the same frame
+    local frameB = unitFrame("raid3", 0, 40, 80, 70)         -- Whissel
+    local icon = unitFrame("raid2", 0, 0, 12, 12)            -- a buff icon is too small
+    local target = unitFrame("target", 0, 0, 80, 30)
+    local hidden = unitFrame("raid2", 0, 100, 80, 130)
+    hidden.IsVisible = function() return false end
+    local list = { target, hidden, inner, frameA, frameB, icon }
+    EnumerateFrames = function(prev)
+        local i = 0
+        if prev then for n, f in ipairs(list) do if f == prev then i = n end end end
+        return list[i + 1]
+    end
+    local found = Glow.FindFrames("raid2")
+    assert(#found == 1 and found[1] == frameA, "the frame of raid2 is found, not parts of it, targets or hidden frames: " .. #found)
+
+    fire("CHAT_MSG_RAID", "123", "Kogosh Boll-Realm")
+    local entry = Glow.Active()["kogosh boll"]
+    assert(entry, "entry") assert(#entry.glows == 1, "glows " .. #entry.glows) assert(entry.glows[1].target == frameA, "target") assert(entry.glows[1]._shown, "shown")
+    fire("CHAT_MSG_RAID", "123 please", "Whissel Ljud-Realm")
+    fire("CHAT_MSG_RAID", "1234", "Whissel Ljud-Realm")
+    fire("CHAT_MSG_RAID_LEADER", "  123  ", "Whissel Ljud-Realm")
+    assert(Glow.Active()["whissel ljud"] and #Glow.Active()["whissel ljud"].glows == 1, "only exactly 123 counts, spaces around it do not matter")
+    fire("CHAT_MSG_RAID", "123", "Stranger-Realm")
+    assert(Glow.Active()["stranger realm"] == nil, "somebody who is not in the group is ignored")
+    fire("CHAT_MSG_RAID", "123", SECRET)
+    fire("CHAT_MSG_RAID", SECRET, "Nobody Here-Realm")
+    assert(Glow.Active()["nobody here"] == nil, "hidden values are ignored")
+
+    -- The frames are rearranged: the glow follows the person.
+    frameA.unit, frameB.unit = "raid3", "raid2"
+    advance(1)
+    assert(entry.glows[1].target == frameB, "the glow moved to the person's new frame")
+    frameA.unit, frameB.unit = "raid2", "raid3"
+
+    -- It stops: time, a summon on its way.
+    advance(31)
+    assert(next(Glow.Active()) == nil and not entry.glows[1] , "gone after its time")
+    fire("CHAT_MSG_RAID", "123", "Kogosh Boll-Realm")
+    C_IncomingSummon = { IncomingSummonStatus = function() return 1 end }
+    advance(1)
+    assert(Glow.Active()["kogosh boll"] == nil, "gone when somebody summons them")
+    C_IncomingSummon = nil
+
+    ART.db.settings.summonGlow = false
+    fire("CHAT_MSG_RAID", "123", "Kogosh Boll-Realm")
+    assert(Glow.Active()["kogosh boll"] == nil, "off means off")
+    ART.db.settings.summonGlow = true
+
+    -- No frame found (no raid frames shown): a line in the chat instead.
+    list = {}
+    local before = #chat
+    fire("CHAT_MSG_RAID", "123", "Kogosh Boll-Realm")
+    assert(#chat == before + 1 and chat[#chat]:find("Kogosh Boll asks for a summon", 1, true), "a chat line when no frame is found")
+    advance(31)
+    EnumerateFrames = nil
+end)
 step("title bar: scale waits for the mouse, minimize and restore", function()
     local f = _G.ArbiterFrame
     local slider = f.scaleSlider

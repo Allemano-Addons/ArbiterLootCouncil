@@ -2,7 +2,7 @@
 
 **Loot council, soft reserve and raid tools in one window, for WoW Forever.** Arbiter is the new name of **Arbiter Loot Council**, with **Arbiter Soft Reserve** and **Allemano Raid Tools** built in.
 
-> **Beta (0.9.6-beta).** Everybody in the raid who should answer or vote needs Arbiter (or Arbiter Loot Council 0.8.1). `/alc versions` shows who has what.
+> **Beta (0.9.7-beta).** Everybody in the raid who should answer or vote needs Arbiter (or Arbiter Loot Council 0.8.1). `/alc versions` shows who has what.
 
 ## Moving over
 

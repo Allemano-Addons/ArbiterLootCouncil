@@ -104,6 +104,8 @@ local DEFAULT_SETTINGS = {
     notePersonal = true,   -- show the personal note under the raid note
     noteAlpha = 0.85,      -- note window background opacity (0 = see-through)
     noteTextSize = 0,      -- text size of the note itself (0 = the same as the rest)
+    summonGlow = true,     -- "123" in the group chat lights up that player's raid frame (SummonGlow.lua)
+    summonSeconds = 30,    -- for how long
     autoLog = true,        -- start the combat log in raid instances (CombatLog.lua)
     logDungeons = false,   -- ... and in 5-man dungeons
     advancedLogging = true, -- switch on advanced combat logging with it (Warcraft Logs)

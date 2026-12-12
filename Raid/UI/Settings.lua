@@ -234,6 +234,15 @@ Main.RegisterPage("advanced", function(page)
     p:Heading("Raid chat")
     p:Toggle("Announce breaks", "Posts \"Break 10 min, back at 21:14\" for raiders without ART.", "announceBreak")
 
+    p:Heading("Summons")
+    p:Toggle("Glow on 123", "Somebody writes 123 in the party or raid chat: their raid frame glows, so you see who to summon.", "summonGlow")
+    local glowTime = W.Slider(page, 10, 120, 5, 200, function(v) return v .. " s" end,
+        function(v) ART:SetSetting("summonSeconds", v) end)
+    glowTime.refresh = function() glowTime:Set(ART.db.settings.summonSeconds or 30) end
+    p:Row("Glow lasts", "It also stops when the player is being summoned.", glowTime, 8)
+    local glowTest = W.Button(page, "Test", nil, function() ART.SummonGlow.Request(ART.Compat.PlayerName()) end, 26)
+    p:Row("Try it", "Lights up your own raid frame.", glowTest)
+
     p:Heading("Notes")
     p:Toggle("Open on new note", "Shows the note window when the raid leader sends a note.", "noteAutoShow")
     p:Toggle("Show personal note", "Your personal note under the raid note.", "notePersonal")
