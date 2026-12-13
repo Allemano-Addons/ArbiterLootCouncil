@@ -1645,6 +1645,32 @@ step("raid check: post missing, only missing, categories", function()
     table.remove(old.categories, 3)
     RaidCheck.AddShadowProtection(old)
     assert(#old.categories == 3, "removed by the user, it stays away")
+    local stones = { categories = { { id = "ss" }, { id = "dur" } } }
+    RaidCheck.AddHealthstone(stones)
+    assert(#stones.categories == 3 and stones.categories[2].id == "hs", "Healthstone before Durability")
+    -- What is in the bags.
+    local bags = {}
+    C_Item = C_Item or {}
+    local before = C_Item.GetItemCount
+    C_Item.GetItemCount = function(id) return bags[id] or 0 end
+    assert(RaidCheck.OwnHealthstone() == 0, "no stone")
+    bags[19010] = 1
+    assert(RaidCheck.OwnHealthstone() == 1, "an improved Greater Healthstone")
+    bags[9421] = 1
+    assert(RaidCheck.OwnHealthstone() == 2, "Major wins")
+    -- Another raider's stone arrives with their buffs.
+    deliver()
+    sent = {}
+    ART.Comm.Send("RCA", "12345:100,hs:2")
+    advance(2)
+    deliver("Kogosh Boll-ClassicBetaPvP2")
+    RaidCheck.Scan()
+    local seen = {}
+    for _, row in ipairs(RaidCheck.Last().rows) do seen[row.name] = row.cells.hs end
+    assert(seen["Kogosh Boll"] and seen["Kogosh Boll"].text == "Maj", "their stone: " .. tostring(seen["Kogosh Boll"] and seen["Kogosh Boll"].text))
+    assert(seen["Nobody Here"] and seen["Nobody Here"].state == "unknown", "no Arbiter: unknown")
+    assert(seen["Allemano Moo"] and seen["Allemano Moo"].text == "Maj", "our own")
+    C_Item.GetItemCount = before
     click("Check")
     auraOverride.raid1, auraOverride.raid2, auraOverride.raid3, invisible.raid4 = nil, nil, nil, nil
     click("Home")

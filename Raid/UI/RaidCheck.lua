@@ -160,7 +160,7 @@ Main.RegisterPage("raidcheck", function(page)
             h.count:SetText(t and t.total > 0 and ("%d/%d"):format(t.have, t.total) or "")
             h.count:SetTextColor(Theme:Color(t and t.have < t.total and not c.optional and "warn" or "text"))
             h.tip = { c.name .. (c.optional and " (optional)" or ""),
-                (c.kind == "weapon" or c.kind == "durability") and "Reported by ART users only (? = no ART)." or nil }
+                (c.kind == "weapon" or c.kind == "durability" or c.kind == "healthstone") and "Reported by Arbiter users only (? = no Arbiter)." or nil }
             h:Show()
         end
         for i = #cats + 1, #headCells do headCells[i]:Hide() end
@@ -291,6 +291,7 @@ Main.RegisterPage("raidcheck", function(page)
         ready = "Built in: the ready check answers.",
         weapon = "Built in: temporary weapon enchant (oil, stone), reported by ART users.",
         durability = "Built in: the lowest item durability, reported by ART users.",
+        healthstone = "Built in: a Major (Maj) or Greater (Gr) Healthstone in the bags, reported by Arbiter users.",
     }
 
     local function setEdit(e, text)

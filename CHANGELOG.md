@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.9-beta
+- **Healthstone in the ready check.** The new **HS** column shows who has a Major or Greater Healthstone in their bags. Each player's addon reports it, so it shows for those on 0.9.9 or later. It is optional, so it is not posted as missing.
+
 ## 0.9.8-beta
 - **Fix: an error for every whisper during a fight** if invite by keyword was on. The game hides whispers from addons then, so Arbiter now lets them be; ask again after the fight.
 

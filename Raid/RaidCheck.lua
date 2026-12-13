@@ -35,6 +35,7 @@ RaidCheck.DEFAULTS = {
     { id = "ap", short = "AP", name = "Attack power", on = false, optional = true, match = "Battle Shout, Trueshot Aura" },
     { id = "scroll", short = "Scroll", name = "Scroll", on = true, optional = true, match = "12174, 12175, 12176, 12177, 12178, 12179" },
     { id = "ss", short = "SS", name = "Soulstone", on = true, optional = true, match = "Soulstone Resurrection" },
+    { id = "hs", short = "HS", name = "Healthstone", kind = "healthstone", on = true, optional = true },
     { id = "dur", short = "Dur", name = "Durability", kind = "durability", on = true },
     { id = "bless", short = "Blessings", name = "Paladin blessings", kind = "blessings", on = true, match = "Blessing of" },
 }
@@ -117,6 +118,20 @@ function RaidCheck.AddShadowProtection(settings)
     end
     for _, c in ipairs(RaidCheck.DEFAULTS) do
         if c.id == "shadow" then tinsert(settings.categories, at, CopyTable(c)) end
+    end
+end
+
+-- Healthstone is a category since 0.9.9: added once to saved lists, before Durability.
+function RaidCheck.AddHealthstone(settings)
+    if settings.addedHealthstone then return end
+    settings.addedHealthstone = true
+    local at = #settings.categories + 1
+    for i, c in ipairs(settings.categories) do
+        if c.id == "hs" then return end
+        if c.id == "dur" then at = i end
+    end
+    for _, c in ipairs(RaidCheck.DEFAULTS) do
+        if c.id == "hs" then tinsert(settings.categories, at, CopyTable(c)) end
     end
 end
 
@@ -214,6 +229,7 @@ end
 local ready = {}   -- [nameKey] = true / false (ready check answer)
 local reports = {} -- [nameKey] = { dur, mh, mhLeft, t } from ART users
 local auraReports = {} -- [nameKey] = { list = { { id, left } }, t }: ART users' own buffs
+local stoneReports = {} -- [nameKey] = { tier, t }: the Healthstone in their bags (2 Major, 1 Greater, 0 neither)
 local scan         -- last result, see RaidCheck.Scan
 local REPORT_MAX_AGE = 300 -- a buff report older than this is not used
 
@@ -262,6 +278,12 @@ function RaidCheck.Scan()
             remote = auras ~= nil
         end
         local report = reports[key]
+        local stone -- nil = not known
+        if key == ART.Compat.NameKey(ART.Compat.PlayerName()) then
+            stone = RaidCheck.OwnHealthstone()
+        elseif stoneReports[key] and now - stoneReports[key].t <= REPORT_MAX_AGE then
+            stone = stoneReports[key].tier
+        end
         local row = { name = m.name, unit = m.unit, classFile = select(2, UnitClass(m.unit)), group = m.group,
             online = m.online, remote = remote, cells = {} }
         for _, c in ipairs(cats) do
@@ -279,6 +301,11 @@ function RaidCheck.Scan()
                     local left = report.mhLeft and max(0, report.mhLeft - (now - report.t))
                     cell = { state = (left and left < 600) and "low" or "yes", text = left and ("%dm"):format(floor(left / 60)) or "ok" }
                 else cell = { state = "no", text = "x" } end
+            elseif kind == "healthstone" then
+                if not stone then cell = { state = "unknown", text = m.online and "?" or "off" }
+                elseif stone == 2 then cell = { state = "yes", text = "Maj" }
+                elseif stone == 1 then cell = { state = "yes", text = "Gr" }
+                else cell = { state = c.optional and "optional" or "no", text = "x" } end
             elseif kind == "durability" then
                 if not report or not report.dur then cell = { state = "unknown", text = "?" }
                 else
@@ -425,6 +452,31 @@ function RaidCheck.OwnWeapon()
     return has and true or false, expires and floor(expires / 1000) or nil
 end
 
+-- The Greater and Major Healthstones, with the improved ones (talent).
+local MAJOR_STONES, GREATER_STONES = { 9421, 19012, 19013 }, { 5510, 19010, 19011 }
+
+local function inBags(ids)
+    local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+    if not count then return nil end
+    for _, id in ipairs(ids) do
+        local ok, n = pcall(count, id)
+        n = ok and safe(n)
+        if not n then return nil end
+        if n > 0 then return true end
+    end
+    return false
+end
+
+-- The best Healthstone in our bags: 2 Major, 1 Greater, 0 neither, nil when it cannot be told.
+function RaidCheck.OwnHealthstone()
+    local major = inBags(MAJOR_STONES)
+    if major then return 2 end
+    local greater = inBags(GREATER_STONES)
+    if greater then return 1 end
+    if major == nil or greater == nil then return nil end
+    return 0
+end
+
 local function ownReport()
     local has, left = RaidCheck.OwnWeapon()
     return { dur = RaidCheck.OwnDurability(), mh = has, mhLeft = left, t = GetTime() }
@@ -448,7 +500,11 @@ local function sendReport(channel, target)
     local r = ownReport()
     local payload = ("%s|%s|%s"):format(r.dur or "", r.mh == nil and "" or (r.mh and "1" or "0"), r.mhLeft or "")
     ART.Comm.Send("RCR", payload, channel, target)
-    ART.Comm.Send("RCA", ownAuraPayload(), channel, target)
+    -- The Healthstone rides along with the buffs: versions before 0.9.9 read over it, so it costs no
+    -- extra message.
+    local auras, stone = ownAuraPayload(), RaidCheck.OwnHealthstone()
+    if stone then auras = auras .. (auras == "" and "" or ",") .. "hs:" .. stone end
+    ART.Comm.Send("RCA", auras, channel, target)
 end
 
 ART.Comm.Register("RCA", function(sender, payload)
@@ -457,6 +513,8 @@ ART.Comm.Register("RCA", function(sender, payload)
         list[#list + 1] = { id = tonumber(id), left = tonumber(left) }
     end
     auraReports[ART.Compat.NameKey(sender)] = { list = list, t = GetTime() }
+    local stone = tonumber(payload:match("hs:(%d)"))
+    if stone then stoneReports[ART.Compat.NameKey(sender)] = { tier = stone, t = GetTime() } end
     requestScan()
 end)
 
