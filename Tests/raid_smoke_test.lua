@@ -1032,6 +1032,11 @@ step("keyword whispers", function()
     fire("CHAT_MSG_WHISPER", "inv", "Stranger Danger")
     advance(2)
     assert(invited[2] == "Stranger Danger", "keyword for anyone")
+    -- A whisper the game hides from addons (in a fight) is let be.
+    local errorsBefore = #ART.errors
+    fire("CHAT_MSG_WHISPER", SECRET, "Stranger Danger")
+    fire("CHAT_MSG_WHISPER", "inv", SECRET)
+    assert(#ART.errors == errorsBefore and #invited == 2, "hidden whisper")
     s.keywordOn = false
     fire("CHAT_MSG_WHISPER", "inv", "Other Guy")
     advance(2)

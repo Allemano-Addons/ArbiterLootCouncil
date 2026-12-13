@@ -165,6 +165,8 @@ end
 ART:RegisterEvent("CHAT_MSG_WHISPER", function(_, text, sender)
     local s = settings()
     if not s.keywordOn or not sender then return end
+    -- In a fight the game can hide whispers from addons ("secret" values): they cannot be read at all.
+    if issecretvalue and (issecretvalue(text) or issecretvalue(sender)) then return end
     if strlower(strtrim(text or "")) ~= strlower(strtrim(s.keyword or "")) then return end
     if not Invites.CanInvite() then return end
     if s.guildOnly and not guildMember(sender) then return end

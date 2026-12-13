@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.8-beta
+- **Fix: an error for every whisper during a fight** if invite by keyword was on. The game hides whispers from addons then, so Arbiter now lets them be; ask again after the fight.
+
 ## 0.9.7-beta
 - **Summon glow.** When somebody writes **123** in the party or raid chat, their frame in the raid frames glows, so you see who to summon. It works with the game's own raid frames and with EllesmereUI. It stops after 30 seconds, when somebody summons them, or when they leave. Settings, General settings, Advanced, **Summons** has an off switch, the time and a **Test** button (also `/art summonglow`).
 
