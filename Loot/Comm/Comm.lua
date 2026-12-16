@@ -566,7 +566,37 @@ local order = 0
 local scheduled, inFlight = false, false
 local flush
 
-local function schedule()
+-- A batch can be lost on its way (the game refuses a part of it, or the council member's client misses one),
+-- and nobody would know: the council then shows "Waiting" for players who have answered. So the latest of
+-- every change is kept, and the whole of it is sent again: once shortly after the changes have stopped, and then
+-- now and then as long as the session runs. Receiving the same answer twice changes nothing.
+local RESYNC_QUIET = 8     -- seconds without news before everything is sent again
+local RESYNC_EVERY = 30    -- and then this often
+local latest, latestSid = {}, nil -- key -> { t, sid, p, order }
+local fresh, resyncToken = false, 0
+local schedule
+
+local function armResync()
+	resyncToken = resyncToken + 1
+	local token = resyncToken
+	C_Timer.After(fresh and RESYNC_QUIET or RESYNC_EVERY, function()
+		if token ~= resyncToken then return end
+		if not latestSid or (ALC.Sessions and ALC.Sessions:GetActiveSid()) ~= latestSid then
+			latest, latestSid = {}, nil
+			return
+		end
+		fresh = false
+		for key, change in pairs(latest) do
+			if not pending[key] then
+				pending[key] = { t = change.t, sid = change.sid, p = change.p, order = change.order }
+				pendingCount = pendingCount + 1
+			end
+		end
+		schedule()
+	end)
+end
+
+schedule = function()
 	if scheduled or inFlight or pendingCount == 0 then return end
 	scheduled = true
 	C_Timer.After(BATCH_DELAY, function()
@@ -596,6 +626,7 @@ flush = function()
 	end)
 
 	local players, playerOf, answers, votes = {}, {}, {}, {}
+	local batch = {} -- the changes in this message, to put back if it cannot be sent
 	local max = ALC.Constants.MAX_BATCH
 	for _, change in ipairs(list) do
 		local p = change.p
@@ -616,7 +647,10 @@ flush = function()
 			answers[#answers + 1] = { playerOf[key], p.item, p.response, p.roll or false, gear, p.note or false }
 			taken = true
 		end
-		if taken then pending[change.key], pendingCount = nil, pendingCount - 1 end
+		if taken then
+			pending[change.key], pendingCount = nil, pendingCount - 1
+			batch[#batch + 1] = change
+		end
 	end
 
 	local env = prepare("COUNCIL_BATCH", sid, { players = players, answers = answers, votes = votes }, "GROUP")
@@ -627,13 +661,25 @@ flush = function()
 	inFlight = true
 	local mine = {}
 	Comm.batchInFlight = mine
+	local failed = false
 	local function done()
 		if Comm.batchInFlight ~= mine then return end
 		Comm.batchInFlight = nil
 		inFlight = false
+		if failed then
+			Debug:Warn("Comm", "a message to the council could not be sent, trying again")
+			for _, change in ipairs(batch) do
+				if not pending[change.key] then
+					pending[change.key], pendingCount = change, pendingCount + 1
+				end
+			end
+		end
 		schedule()
+		if pendingCount == 0 then armResync() end
 	end
-	Comm:SendCommMessage(ALC.PREFIX, message, channel, nil, "NORMAL", function(_, sent, total)
+	-- the last argument is false when the game refused that part
+	Comm:SendCommMessage(ALC.PREFIX, message, channel, nil, "NORMAL", function(_, sent, total, didSend)
+		if didSend == false then failed = true end
 		if sent >= total then done() end
 	end)
 	C_Timer.After(BATCH_GIVE_UP, done)
@@ -659,6 +705,9 @@ function Comm:CouncilUpdate(t, sid, key, p)
 		order = order + 1
 	end
 	pending[key] = { t = t, sid = sid, p = p, order = pending[key] and pending[key].order or order }
+	if sid ~= latestSid then latest, latestSid = {}, sid end
+	latest[key] = { t = t, sid = sid, p = p, order = pending[key].order }
+	fresh, resyncToken = true, resyncToken + 1 -- news: wait until it is quiet again
 	schedule()
 	return true
 end

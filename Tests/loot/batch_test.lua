@@ -63,6 +63,16 @@ local _, second = AceSerializer:Deserialize(H.sent[2].text)
 check("every answer was sent once", second and #env.p.answers + #second.p.answers == 30)
 check("much smaller than a whisper each", #H.sent[1].text + #H.sent[2].text < 30 * 2 * 150)
 
+-- Later, everything is sent once more, in case a message was lost on the way.
+local answersBefore = #env.p.answers + #second.p.answers
+local again = 0
+for _ = 1, 6 do runTimer() end
+for i = 3, #H.sent do
+	local _, e = AceSerializer:Deserialize(H.sent[i].text)
+	if e and e.t == "COUNCIL_BATCH" then again = again + #e.p.answers end
+end
+check("every answer is sent again after a quiet moment", again >= answersBefore, tostring(again))
+
 -- On a council member's side: the batch comes apart into the same changes.
 seen, votes = {}, {}
 local entry = ALC.Protocol.batchEntry(env.p, env.p.answers[1])

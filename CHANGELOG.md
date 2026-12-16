@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.10-beta
+- **Fix: the council could keep seeing "Waiting" for players who had answered.** In a large raid the answers go to the council many in one message, and a lost message was never sent again. The loot master now sends everything once more shortly after the answers stop, and now and then while the session runs. A message the game refuses to send is tried again. Only the loot master needs this version.
+
 ## 0.9.9-beta
 - **Healthstone in the ready check.** The new **HS** column shows who has a Major or Greater Healthstone in their bags. Each player's addon reports it, so it shows for those on 0.9.9 or later. It is optional, so it is not posted as missing.
 
