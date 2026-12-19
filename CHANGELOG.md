@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.13-beta
+- **The trade time bar in the loot window is easier to see:** thicker, coloured (green, orange under half an hour, red under ten minutes), over a track that shows how much of the four hours is gone.
+- **The close button of the ready check window stands out:** a white cross on a dark square, red under the mouse.
+- **Fix: General settings, Advanced ran out of the window.** The page now scrolls with the mouse wheel.
+
 ## 0.9.12-beta
 - **Dragonbreath Chili is a buff in the ready check** (it was counted in the bags in 0.9.11), and **Gift of Arthas** has a column of its own. Both are optional. Saved columns are changed once.
 

@@ -228,7 +228,54 @@ Main.RegisterPage("combatlog", function(page)
     return function() p:Refresh() end
 end)
 
-Main.RegisterPage("advanced", function(page)
+-- A page with more rows than the window is high: they go on a body that the mouse wheel moves, with a thin
+-- marker at the right edge that shows where one is. Returns the body and a function that sets its height.
+local function scrollBody(page)
+    local scroll = CreateFrame("ScrollFrame", nil, page)
+    scroll:SetAllPoints()
+    local body = CreateFrame("Frame", nil, scroll)
+    body:SetSize(10, 10)
+    scroll:SetScrollChild(body)
+    local mark = CreateFrame("Frame", nil, page)
+    mark:SetWidth(3)
+    mark.fill = mark:CreateTexture(nil, "OVERLAY")
+    mark.fill:SetAllPoints()
+    mark.fill:SetColorTexture(1, 1, 1, 0.3)
+
+    local function place()
+        local view, full = scroll:GetHeight() or 0, body:GetHeight() or 0
+        local more = full - view
+        if more <= 1 then
+            scroll:SetVerticalScroll(0)
+            mark:Hide()
+            return
+        end
+        local at = min(more, max(0, scroll:GetVerticalScroll() or 0))
+        scroll:SetVerticalScroll(at)
+        local height = max(24, view * view / full)
+        mark:SetHeight(height)
+        mark:ClearAllPoints()
+        mark:SetPoint("TOPRIGHT", page, "TOPRIGHT", -3, -(view - height) * at / more)
+        mark:Show()
+    end
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(_, delta)
+        scroll:SetVerticalScroll((scroll:GetVerticalScroll() or 0) - delta * ROW)
+        place()
+    end)
+    scroll:SetScript("OnSizeChanged", function(self)
+        body:SetWidth(self:GetWidth() or 10)
+        place()
+    end)
+    return body, function(height)
+        body:SetWidth(scroll:GetWidth() or 10)
+        body:SetHeight(height)
+        place()
+    end
+end
+
+Main.RegisterPage("advanced", function(outer)
+    local page, setHeight = scrollBody(outer)
     local p = newPage(page, WIDE_X)
 
     p:Heading("Raid chat")
@@ -263,7 +310,10 @@ Main.RegisterPage("advanced", function(page)
     local errors = W.Button(page, "Show", nil, function() SlashCmdList.ARBITERRAID("errors") end, 26)
     p:Row("Errors", "Lua errors are hidden on WoW Forever; ART keeps the last 10.", errors)
 
-    return function() p:Refresh() end
+    return function()
+        p:Refresh()
+        setHeight(p.y + 16)
+    end
 end)
 
 ART:AddSlashCommand("settings", function() Main.Toggle("appearance") end, "open the settings")

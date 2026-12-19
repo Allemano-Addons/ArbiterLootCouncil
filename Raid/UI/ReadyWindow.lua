@@ -86,7 +86,18 @@ local function build()
     frame.title:SetTextColor(Theme:Color("sidebar"))
     local close = W.CloseButton(bar, function() ReadyWindow.Hide() end)
     close:SetPoint("RIGHT", -2, 0)
-    close.text:SetTextColor(Theme:Color("sidebar"))
+    -- the plain grey cross is hard to see on the accent bar: a white cross on a dark chip that is always there,
+    -- red under the mouse
+    local function closeLook(hover)
+        if hover then close.bg:SetColorTexture(0.85, 0.25, 0.23, 1) else close.bg:SetColorTexture(0, 0, 0, 0.55) end
+        close.bg:Show()
+        close.text:SetTextColor(1, 1, 1, 1)
+    end
+    close.text:SetText("\195\151")
+    Theme:SetFont(close.text, 6)
+    close:SetScript("OnEnter", function() closeLook(true) end)
+    close:SetScript("OnLeave", function() closeLook(false) end)
+    closeLook(false)
     local details = CreateFrame("Button", nil, bar)
     details:SetSize(52, TITLE_H)
     details:SetPoint("LEFT", 6, 0)

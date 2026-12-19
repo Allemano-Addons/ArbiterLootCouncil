@@ -19,6 +19,10 @@ local RETURNED_H = 34 -- the bar that offers an item a winner traded back
 local INITIAL_ROWS = 6 -- rows made when the window is built
 local ICON = 40
 local REMOVE_SIZE = 28
+local BAR_H = 5 -- the trade time bar
+-- The bar's colour by the time left (the same steps as the time written under the item): green, orange under half
+-- an hour, red under ten minutes.
+local BAR_GREEN, BAR_ORANGE, BAR_RED = { 0.27, 0.79, 0.49 }, { 0.95, 0.66, 0.20 }, { 0.93, 0.30, 0.28 }
 local UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local LootWindow = {}
@@ -124,14 +128,18 @@ local function newRow(index)
 	row.name:SetPoint("TOPLEFT", iconFrame, "TOPRIGHT", 12, -2)
 	row.name:SetPoint("RIGHT", row, "RIGHT", -(REMOVE_SIZE + 8 + 76 + 6 + 10), 0)
 
-	-- The countdown of a Bind-on-Pickup trade window: a thin bar along the bottom edge of the row.
+	-- The countdown of a Bind-on-Pickup trade window: a bar along the bottom edge of the row, over a dim track
+	-- that shows how much of the four hours is gone.
 	row.bar = CreateFrame("Frame", nil, row)
-	row.bar:SetHeight(2)
+	row.bar:SetHeight(BAR_H)
 	row.bar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 1)
 	row.bar:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 1)
+	row.bar.track = row.bar:CreateTexture(nil, "BACKGROUND")
+	row.bar.track:SetAllPoints()
+	row.bar.track:SetColorTexture(1, 1, 1, 0.10)
 	row.bar.fill = row.bar:CreateTexture(nil, "ARTWORK")
 	row.bar.fill:SetPoint("LEFT", row.bar, "LEFT", 0, 0)
-	row.bar.fill:SetHeight(2)
+	row.bar.fill:SetHeight(BAR_H)
 	row.bar:Hide()
 
 	row.sub = UI.NewText(row, 11, c.muted)
@@ -502,10 +510,12 @@ local function renderRow(row, entry, sessionActive, isLM, modes, brand, noLC, na
 	if left then
 		subtitle = (subtitle ~= "" and (subtitle .. " \194\183 ") or "") .. format(L["BoP %s"], LootWindow.FormatTradeTime(left))
 		local share = math.min(1, left / LootDetection.BOP_TRADE_SECONDS)
-		local width = max(1, math.floor((WIDTH - 2 * PAD - 12) * share))
+		local full = row.bar:GetWidth()
+		if type(full) ~= "number" or full <= 10 then full = WIDTH - 2 * PAD - 12 end
+		local width = max(1, math.floor(full * share))
 		row.bar.fill:SetWidth(width)
-		local tone = left < 600 and { 1, 0.35, 0.35 } or left < 1800 and { 0.91, 0.64, 0.24 } or { 0.55, 0.58, 0.62 }
-		row.bar.fill:SetColorTexture(tone[1], tone[2], tone[3], 0.9)
+		local tone = left < 600 and BAR_RED or left < 1800 and BAR_ORANGE or BAR_GREEN
+		row.bar.fill:SetColorTexture(tone[1], tone[2], tone[3], 1)
 		row.bar:Show()
 	else
 		row.bar:Hide()

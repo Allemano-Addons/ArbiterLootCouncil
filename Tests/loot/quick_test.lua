@@ -171,7 +171,7 @@ return function(check, H)
 	ALC.LootDetection:ClearTradeCache()
 	ALC.LootDetection.ScanBagItem = function() return { "Soulbound", "You may trade this item with players that were eligible to loot it for the next 3 hours 30 min." } end
 	Loot:Refresh()
-	check("a BoP item shows its countdown bar", lootRows[1].bar:IsShown() and lootRows[1].bar.fill.w ~= nil and lootRows[1].bar.fill.w > 300)
+	check("a BoP item shows its countdown bar", lootRows[1].bar:IsShown() and lootRows[1].bar.fill.w == math.floor(lootRows[1].bar:GetWidth() * 0.875))
 	ALC.LootDetection.FindBagSlots, ALC.LootDetection.ScanBagItem = realSlots, realScan
 	ALC.LootDetection:ClearTradeCache()
 
