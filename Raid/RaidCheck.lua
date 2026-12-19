@@ -37,7 +37,8 @@ RaidCheck.DEFAULTS = {
     { id = "ss", short = "SS", name = "Soulstone", on = true, optional = true, match = "Soulstone Resurrection" },
     { id = "hs", short = "HS", name = "Healthstone", kind = "healthstone", on = true, optional = true },
     { id = "mana", short = "Mana", name = "Major Mana Potion", kind = "count", on = true, optional = true, match = "13444" },
-    { id = "chili", short = "Chili", name = "Dragonbreath Chili", kind = "count", on = true, optional = true, match = "12217" },
+    { id = "chili", short = "Chili", name = "Dragonbreath Chili", on = true, optional = true, match = "Dragonbreath Chili" },
+    { id = "arthas", short = "Arthas", name = "Gift of Arthas", on = true, optional = true, match = "Gift of Arthas, 11371" },
     { id = "dur", short = "Dur", name = "Durability", kind = "durability", on = true },
     { id = "bless", short = "Blessings", name = "Paladin blessings", kind = "blessings", on = true, match = "Blessing of" },
 }
@@ -137,7 +138,31 @@ function RaidCheck.AddHealthstone(settings)
     end
 end
 
--- Counted consumables (Major Mana Potion, Dragonbreath Chili) are categories since 0.9.11: added once to saved
+-- Dragonbreath Chili is a buff (it was counted in the bags in 0.9.11), and Gift of Arthas has a column of its
+-- own since 0.9.12: saved lists are changed once.
+function RaidCheck.AddBuffColumns(settings)
+    if settings.addedChiliArthas then return end
+    settings.addedChiliArthas = true
+    local at = #settings.categories + 1
+    local have = {}
+    for i, c in ipairs(settings.categories) do
+        have[c.id] = c
+        if c.id == "dur" then at = i end
+    end
+    local chili = have.chili
+    if chili and chili.kind == "count" then
+        chili.kind = nil
+        chili.match = "Dragonbreath Chili"
+    end
+    for _, c in ipairs(RaidCheck.DEFAULTS) do
+        if (c.id == "chili" or c.id == "arthas") and not have[c.id] then
+            tinsert(settings.categories, at, CopyTable(c))
+            at = at + 1
+        end
+    end
+end
+
+-- Counted consumables (Major Mana Potion) are categories since 0.9.11: added once to saved
 -- lists, before Durability.
 function RaidCheck.AddCounts(settings)
     if settings.addedCounts then return end

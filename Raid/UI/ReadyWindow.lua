@@ -372,7 +372,7 @@ local PREVIEW_LOW = { [2] = { flask = true }, [7] = { oil = true } }
 local PREVIEW_ICONS = {
     flask = "INV_Potion_62", food = "Spell_Misc_Food",
     int = "Spell_Holy_MagicalSentry", stam = "Spell_Holy_WordFortitude", motw = "Spell_Nature_Regeneration",
-    shadow = "Spell_Shadow_AntiShadow",
+    shadow = "Spell_Shadow_AntiShadow", chili = "INV_Drink_17", arthas = "INV_Potion_28",
     spirit = "Spell_Holy_DivineSpirit", ap = "Ability_Warrior_BattleShout", scroll = "INV_Scroll_02",
     ss = "Spell_Shadow_SoulGem", bless = "Spell_Magic_GreaterBlessingofKings",
 }

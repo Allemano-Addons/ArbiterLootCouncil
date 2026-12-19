@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.12-beta
+- **Dragonbreath Chili is a buff in the ready check** (it was counted in the bags in 0.9.11), and **Gift of Arthas** has a column of its own. Both are optional. Saved columns are changed once.
+
 ## 0.9.11-beta
 - **Ready check counts Major Mana Potions and Dragonbreath Chili in the bags.** Two new columns, **Mana** and **Chili**, show how many each player carries (red when none, yellow below 5). Each player's addon reports it, so it shows for those on 0.9.11 or later. Both are optional, so they are not posted as missing. More items can be added by their item ids under Categories.
 - **Fix: the summon glow also lit your own unit frame** when you wrote 123. It now only marks the place in the raid or party frames.

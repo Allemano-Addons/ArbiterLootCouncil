@@ -184,6 +184,7 @@ local function initDB()
     ART.RaidCheck.AddShadowProtection(db.raidcheck)
     ART.RaidCheck.AddHealthstone(db.raidcheck)
     ART.RaidCheck.AddCounts(db.raidcheck)
+    ART.RaidCheck.AddBuffColumns(db.raidcheck)
     -- Since 0.9.6 the ready check window is for the leader and assistants: those who had it for
     -- everyone (the old default) are moved once (the raid check page can change it back).
     if not db.raidcheck.leadPopup then

@@ -1680,7 +1680,7 @@ step("raid check: post missing, only missing, categories", function()
     -- Counted consumables: Major Mana Potion and Dragonbreath Chili
     bags[13444], bags[12217] = 22, nil
     local own = RaidCheck.OwnCounts()
-    assert(own[13444] == 22 and own[12217] == 0, "own counts")
+    assert(own[13444] == 22 and own[12217] == nil, "own counts: only the mana potions are counted")
     sent = {}
     ART.Comm.Send("RCA", "12345:100,n:1,i13444:7")
     advance(2)
@@ -1689,14 +1689,19 @@ step("raid check: post missing, only missing, categories", function()
     local mana, chili = {}, {}
     for _, row in ipairs(RaidCheck.Last().rows) do mana[row.name], chili[row.name] = row.cells.mana, row.cells.chili end
     assert(mana["Kogosh Boll"] and mana["Kogosh Boll"].text == "7" and mana["Kogosh Boll"].state == "yes", "their mana potions")
-    assert(chili["Kogosh Boll"] and chili["Kogosh Boll"].state == "optional", "they carry no chili: " .. tostring(chili["Kogosh Boll"] and chili["Kogosh Boll"].state))
+    assert(chili["Kogosh Boll"] and chili["Kogosh Boll"].state == "optional", "no chili buff: " .. tostring(chili["Kogosh Boll"] and chili["Kogosh Boll"].state))
     assert(mana["Nobody Here"] and mana["Nobody Here"].state == "unknown", "no Arbiter: unknown")
     assert(mana["Allemano Moo"] and mana["Allemano Moo"].text == "22", "our own 22")
     local migrated = { categories = { { id = "dur" } } }
     RaidCheck.AddCounts(migrated)
-    assert(#migrated.categories == 3 and migrated.categories[3].id == "dur" and migrated.categories[1].id == "mana", "counts before Durability")
+    assert(#migrated.categories == 2 and migrated.categories[2].id == "dur" and migrated.categories[1].id == "mana", "counts before Durability")
     RaidCheck.AddCounts(migrated)
-    assert(#migrated.categories == 3, "added once")
+    assert(#migrated.categories == 2, "added once")
+    -- 0.9.11 had the chili counted in the bags: it becomes a buff, and Gift of Arthas is added
+    local old = { categories = { { id = "chili", kind = "count", match = "12217" }, { id = "dur" } } }
+    RaidCheck.AddBuffColumns(old)
+    assert(old.categories[1].kind == nil and old.categories[1].match == "Dragonbreath Chili", "chili is a buff")
+    assert(#old.categories == 3 and old.categories[2].id == "arthas" and old.categories[3].id == "dur", "Arthas before Durability")
     C_Item.GetItemCount = before
     click("Check")
     auraOverride.raid1, auraOverride.raid2, auraOverride.raid3, invisible.raid4 = nil, nil, nil, nil
