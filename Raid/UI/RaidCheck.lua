@@ -160,7 +160,7 @@ Main.RegisterPage("raidcheck", function(page)
             h.count:SetText(t and t.total > 0 and ("%d/%d"):format(t.have, t.total) or "")
             h.count:SetTextColor(Theme:Color(t and t.have < t.total and not c.optional and "warn" or "text"))
             h.tip = { c.name .. (c.optional and " (optional)" or ""),
-                (c.kind == "weapon" or c.kind == "durability" or c.kind == "healthstone") and "Reported by Arbiter users only (? = no Arbiter)." or nil }
+                (c.kind == "weapon" or c.kind == "durability" or c.kind == "healthstone" or c.kind == "count") and "Reported by Arbiter users only (? = no Arbiter)." or nil }
             h:Show()
         end
         for i = #cats + 1, #headCells do headCells[i]:Hide() end

@@ -16,7 +16,7 @@ local MAX_ROWS = 25 -- rows in one column before a second one is started (then: 
 local TWO_NAME_W, COL_GAP = 100, 14 -- narrower names and the space between the two columns
 local CLOSE_ALL_READY, CLOSE_NOT_READY = 8, 15 -- seconds (all ready: settings.closeAfter)
 local ROW_TINT = { notready = { "bad", 0.38 }, missing = { "warn", 0.28 } }
-local COL_W = { aura = 26, weapon = 34, durability = 38, blessings = 56, healthstone = 30 }
+local COL_W = { aura = 26, weapon = 34, durability = 38, blessings = 56, healthstone = 30, count = 34 }
 local MAX_ELIXIRS, ELIXIR_STEP, COUNT_W = 6, 17, 14 -- icons shown after the count
 local READY_ICON = {
     yes = "Interface\\RaidFrame\\ReadyCheck-Ready",
@@ -397,6 +397,9 @@ local function previewCell(cat, index)
     if kind == "weapon" then
         if missing then return { state = "no", text = "x" } end
         return { state = low and "low" or "yes", text = low and "4m" or "27m" }
+    elseif kind == "count" then
+        if i % 4 == 0 then return { state = "optional", text = "x" } end
+        return { state = i % 5 == 0 and "low" or "yes", text = tostring(i % 5 == 0 and 3 or 8 + i * 2) }
     elseif kind == "healthstone" then
         if i % 4 == 0 then return { state = "optional", text = "x" } end
         return { state = "yes", text = i % 3 == 0 and "Gr" or "Maj" }

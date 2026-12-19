@@ -36,6 +36,8 @@ RaidCheck.DEFAULTS = {
     { id = "scroll", short = "Scroll", name = "Scroll", on = true, optional = true, match = "12174, 12175, 12176, 12177, 12178, 12179" },
     { id = "ss", short = "SS", name = "Soulstone", on = true, optional = true, match = "Soulstone Resurrection" },
     { id = "hs", short = "HS", name = "Healthstone", kind = "healthstone", on = true, optional = true },
+    { id = "mana", short = "Mana", name = "Major Mana Potion", kind = "count", on = true, optional = true, match = "13444" },
+    { id = "chili", short = "Chili", name = "Dragonbreath Chili", kind = "count", on = true, optional = true, match = "12217" },
     { id = "dur", short = "Dur", name = "Durability", kind = "durability", on = true },
     { id = "bless", short = "Blessings", name = "Paladin blessings", kind = "blessings", on = true, match = "Blessing of" },
 }
@@ -135,6 +137,25 @@ function RaidCheck.AddHealthstone(settings)
     end
 end
 
+-- Counted consumables (Major Mana Potion, Dragonbreath Chili) are categories since 0.9.11: added once to saved
+-- lists, before Durability.
+function RaidCheck.AddCounts(settings)
+    if settings.addedCounts then return end
+    settings.addedCounts = true
+    local at = #settings.categories + 1
+    local have = {}
+    for i, c in ipairs(settings.categories) do
+        have[c.id] = true
+        if c.id == "dur" then at = i end
+    end
+    for _, c in ipairs(RaidCheck.DEFAULTS) do
+        if c.kind == "count" and not have[c.id] then
+            tinsert(settings.categories, at, CopyTable(c))
+            at = at + 1
+        end
+    end
+end
+
 function RaidCheck.Categories() return db().categories end
 
 function RaidCheck.Enabled()
@@ -230,6 +251,7 @@ local ready = {}   -- [nameKey] = true / false (ready check answer)
 local reports = {} -- [nameKey] = { dur, mh, mhLeft, t } from ART users
 local auraReports = {} -- [nameKey] = { list = { { id, left } }, t }: ART users' own buffs
 local stoneReports = {} -- [nameKey] = { tier, t }: the Healthstone in their bags (2 Major, 1 Greater, 0 neither)
+local countReports = {} -- [nameKey] = { counts = { [itemId] = number }, t }: what they carry of the counted items
 local scan         -- last result, see RaidCheck.Scan
 local REPORT_MAX_AGE = 300 -- a buff report older than this is not used
 
@@ -301,6 +323,25 @@ function RaidCheck.Scan()
                     local left = report.mhLeft and max(0, report.mhLeft - (now - report.t))
                     cell = { state = (left and left < 600) and "low" or "yes", text = left and ("%dm"):format(floor(left / 60)) or "ok" }
                 else cell = { state = "no", text = "x" } end
+            elseif kind == "count" then
+                local have
+                if key == ART.Compat.NameKey(ART.Compat.PlayerName()) then
+                    have = RaidCheck.OwnCounts()
+                elseif countReports[key] and now - countReports[key].t <= REPORT_MAX_AGE then
+                    have = countReports[key].counts
+                end
+                if not have then cell = { state = "unknown", text = m.online and "?" or "off" }
+                else
+                    local total, known = 0, false
+                    for id in tostring(c.match or ""):gmatch("%d+") do
+                        local n = have[tonumber(id)]
+                        if n then known = true total = total + n end
+                    end
+                    if total > 0 then cell = { state = total < 5 and "low" or "yes", text = tostring(total) }
+                    elseif known or countReports[key] or key == ART.Compat.NameKey(ART.Compat.PlayerName()) then
+                        cell = { state = c.optional and "optional" or "no", text = "x" }
+                    else cell = { state = "unknown", text = "?" } end
+                end
             elseif kind == "healthstone" then
                 if not stone then cell = { state = "unknown", text = m.online and "?" or "off" }
                 elseif stone == 2 then cell = { state = "yes", text = "Maj" }
@@ -477,6 +518,36 @@ function RaidCheck.OwnHealthstone()
     return 0
 end
 
+-- The items every player reports a count of (the others are only known on your own side): the ones the built-in
+-- categories count, and those of any count category added later.
+local function countedItems(cats)
+    local ids, seen = {}, {}
+    for _, c in ipairs(cats or db().categories) do
+        if c.kind == "count" then
+            for id in tostring(c.match or ""):gmatch("%d+") do
+                id = tonumber(id)
+                if not seen[id] then seen[id] = true ids[#ids + 1] = id end
+            end
+        end
+    end
+    return ids
+end
+
+-- How many of an item we carry in the bags (nil when the game does not say).
+local function bagCount(id)
+    local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+    if not count then return nil end
+    local ok, n = pcall(count, id)
+    n = ok and safe(n)
+    return type(n) == "number" and n or nil
+end
+
+function RaidCheck.OwnCounts()
+    local out = {}
+    for _, id in ipairs(countedItems()) do out[id] = bagCount(id) end
+    return out
+end
+
 local function ownReport()
     local has, left = RaidCheck.OwnWeapon()
     return { dur = RaidCheck.OwnDurability(), mh = has, mhLeft = left, t = GetTime() }
@@ -504,6 +575,13 @@ local function sendReport(channel, target)
     -- extra message.
     local auras, stone = ownAuraPayload(), RaidCheck.OwnHealthstone()
     if stone then auras = auras .. (auras == "" and "" or ",") .. "hs:" .. stone end
+    -- "n:1" says the counts are included (an old version sends none); "i<item>:<number>" for what is in the bags
+    local counted = {}
+    for id, n in pairs(RaidCheck.OwnCounts()) do
+        if n and n > 0 then counted[#counted + 1] = ("i%d:%d"):format(id, n) end
+    end
+    sort(counted)
+    auras = auras .. (auras == "" and "" or ",") .. "n:1" .. (#counted > 0 and "," or "") .. table.concat(counted, ",")
     ART.Comm.Send("RCA", auras, channel, target)
 end
 
@@ -515,6 +593,11 @@ ART.Comm.Register("RCA", function(sender, payload)
     auraReports[ART.Compat.NameKey(sender)] = { list = list, t = GetTime() }
     local stone = tonumber(payload:match("hs:(%d)"))
     if stone then stoneReports[ART.Compat.NameKey(sender)] = { tier = stone, t = GetTime() } end
+    if payload:find("n:1", 1, true) then
+        local counts = {}
+        for id, n in payload:gmatch("i(%d+):(%d+)") do counts[tonumber(id)] = tonumber(n) end
+        countReports[ART.Compat.NameKey(sender)] = { counts = counts, t = GetTime() }
+    end
     requestScan()
 end)
 
@@ -635,7 +718,7 @@ function RaidCheck.ShowCellTooltip(owner, row, cat, cell)
             lines[#lines + 1] = icon .. a.name .. (left and ("  (" .. fmtLeft(left) .. ")") or "")
         end
     elseif cell.state == "unknown" then
-        lines[#lines + 1] = (cat.kind == "weapon" or cat.kind == "durability") and "Unknown: no ART (or no report yet)."
+        lines[#lines + 1] = (cat.kind == "weapon" or cat.kind == "durability" or cat.kind == "count") and "Unknown: no ART (or no report yet)."
             or "Unknown: out of range or offline."
     elseif cell.state == "no" or cell.state == "optional" then
         lines[#lines + 1] = cat.kind == "ready" and "Not ready" or "Missing"

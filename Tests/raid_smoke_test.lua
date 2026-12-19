@@ -541,6 +541,13 @@ step("summon glow: 123 in the group chat lights up the frame", function()
     end
     local found = Glow.FindFrames("raid2")
     assert(#found == 1 and found[1] == frameA, "the frame of raid2 is found, not parts of it, targets or hidden frames: " .. #found)
+    -- your own unit frame ("player") is not a place in the raid frames
+    local own = unitFrame("player", 200, 0, 300, 40)
+    list[#list + 1] = own
+    local ownFound = Glow.FindFrames("player")
+    assert(#ownFound == 0, "the player frame is not a group frame: " .. #ownFound)
+    assert(#Glow.FindFrames("player", true) == 1, "but the test command may use it")
+    table.remove(list)
 
     fire("CHAT_MSG_RAID", "123", "Kogosh Boll-Realm")
     local entry = Glow.Active()["kogosh boll"]
@@ -1670,6 +1677,26 @@ step("raid check: post missing, only missing, categories", function()
     assert(seen["Kogosh Boll"] and seen["Kogosh Boll"].text == "Maj", "their stone: " .. tostring(seen["Kogosh Boll"] and seen["Kogosh Boll"].text))
     assert(seen["Nobody Here"] and seen["Nobody Here"].state == "unknown", "no Arbiter: unknown")
     assert(seen["Allemano Moo"] and seen["Allemano Moo"].text == "Maj", "our own")
+    -- Counted consumables: Major Mana Potion and Dragonbreath Chili
+    bags[13444], bags[12217] = 22, nil
+    local own = RaidCheck.OwnCounts()
+    assert(own[13444] == 22 and own[12217] == 0, "own counts")
+    sent = {}
+    ART.Comm.Send("RCA", "12345:100,n:1,i13444:7")
+    advance(2)
+    deliver("Kogosh Boll-ClassicBetaPvP2")
+    RaidCheck.Scan()
+    local mana, chili = {}, {}
+    for _, row in ipairs(RaidCheck.Last().rows) do mana[row.name], chili[row.name] = row.cells.mana, row.cells.chili end
+    assert(mana["Kogosh Boll"] and mana["Kogosh Boll"].text == "7" and mana["Kogosh Boll"].state == "yes", "their mana potions")
+    assert(chili["Kogosh Boll"] and chili["Kogosh Boll"].state == "optional", "they carry no chili: " .. tostring(chili["Kogosh Boll"] and chili["Kogosh Boll"].state))
+    assert(mana["Nobody Here"] and mana["Nobody Here"].state == "unknown", "no Arbiter: unknown")
+    assert(mana["Allemano Moo"] and mana["Allemano Moo"].text == "22", "our own 22")
+    local migrated = { categories = { { id = "dur" } } }
+    RaidCheck.AddCounts(migrated)
+    assert(#migrated.categories == 3 and migrated.categories[3].id == "dur" and migrated.categories[1].id == "mana", "counts before Durability")
+    RaidCheck.AddCounts(migrated)
+    assert(#migrated.categories == 3, "added once")
     C_Item.GetItemCount = before
     click("Check")
     auraOverride.raid1, auraOverride.raid2, auraOverride.raid3, invisible.raid4 = nil, nil, nil, nil

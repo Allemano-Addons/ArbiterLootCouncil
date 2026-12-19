@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.11-beta
+- **Ready check counts Major Mana Potions and Dragonbreath Chili in the bags.** Two new columns, **Mana** and **Chili**, show how many each player carries (red when none, yellow below 5). Each player's addon reports it, so it shows for those on 0.9.11 or later. Both are optional, so they are not posted as missing. More items can be added by their item ids under Categories.
+- **Fix: the summon glow also lit your own unit frame** when you wrote 123. It now only marks the place in the raid or party frames.
+
 ## 0.9.10-beta
 - **Fix: the council could keep seeing "Waiting" for players who had answered.** In a large raid the answers go to the council many in one message, and a lost message was never sent again. The loot master now sends everything once more shortly after the answers stop, and now and then while the session runs. A message the game refuses to send is tried again. Only the loot master needs this version.
 

@@ -22,16 +22,18 @@ local ticker
 
 local function settings() return ART.db and ART.db.settings or {} end
 
--- A unit token a group frame shows. Other kinds (target, nameplate, pet) are not group frames.
-local function isGroupUnit(unit)
-    return type(unit) == "string" and (unit == "player" or unit:match("^raid%d+$") ~= nil or unit:match("^party%d$") ~= nil)
+-- A unit token a group frame shows. Other kinds (target, nameplate, pet) are not group frames, and neither is
+-- the player frame ("player"): it is your own unit frame, not a place in the raid frames. The test command
+-- (`/art summonglow`) lets it count, so it works alone too.
+local function isGroupUnit(unit, withPlayer)
+    return type(unit) == "string" and ((withPlayer and unit == "player") or unit:match("^raid%d+$") ~= nil or unit:match("^party%d$") ~= nil)
 end
 
-local function frameUnit(f)
+local function frameUnit(f, withPlayer)
     local unit = f.unit
-    if not isGroupUnit(unit) then unit = f.displayedUnit end
-    if not isGroupUnit(unit) and f.GetAttribute then unit = f:GetAttribute("unit") end
-    if isGroupUnit(unit) then return unit end
+    if not isGroupUnit(unit, withPlayer) then unit = f.displayedUnit end
+    if not isGroupUnit(unit, withPlayer) and f.GetAttribute then unit = f:GetAttribute("unit") end
+    if isGroupUnit(unit, withPlayer) then return unit end
 end
 
 local function sameUnit(a, b)
@@ -40,9 +42,9 @@ local function sameUnit(a, b)
 end
 
 -- Looks at one frame: adds it to `found` when it is a visible group frame for `unit`.
-local function inspect(f, unit, found)
+local function inspect(f, unit, found, withPlayer)
     if f.arbiterGlow or not f:IsVisible() then return end
-    local u = frameUnit(f)
+    local u = frameUnit(f, withPlayer)
     if not u or not sameUnit(u, unit) then return end
     local alpha = f.GetEffectiveAlpha and f:GetEffectiveAlpha()
     if type(alpha) == "number" and alpha < 0.05 then return end -- hidden by alpha instead of Hide
@@ -57,11 +59,11 @@ local function inside(a, b) -- a lies inside b
 end
 
 -- The visible frames that show `unit`: the biggest ones, a frame inside another one is part of it.
-function Glow.FindFrames(unit)
+function Glow.FindFrames(unit, withPlayer)
     local candidates = {}
     local f = EnumerateFrames()
     while f do
-        pcall(inspect, f, unit, candidates)
+        pcall(inspect, f, unit, candidates, withPlayer)
         f = EnumerateFrames(f)
     end
     table.sort(candidates, function(a, b) return a.w * a.h > b.w * b.h end)
@@ -132,7 +134,7 @@ end
 -- Puts the glow on the frames of the entry's unit. Returns how many frames were found.
 local function show(entry)
     release(entry)
-    for _, f in ipairs(Glow.FindFrames(entry.unit)) do
+    for _, f in ipairs(Glow.FindFrames(entry.unit, entry.test)) do
         local g = table.remove(pool) or newGlow()
         attach(g, f)
         entry.glows[#entry.glows + 1] = g
@@ -160,7 +162,7 @@ local function stillOnFrame(entry)
     for _, g in ipairs(entry.glows) do
         local f = g.target
         if not f or not f:IsVisible() then return false end
-        local u = frameUnit(f)
+        local u = frameUnit(f, entry.test)
         if not u or not sameUnit(u, entry.unit) then return false end
     end
     return true
@@ -191,12 +193,13 @@ end
 function Glow.Active() return active end
 
 -- Somebody asked for a summon. Returns true when we know who they are.
-function Glow.Request(name)
+function Glow.Request(name, test)
     local unit = ART.Compat.UnitForName(name)
     if not unit then return false end
     local key = ART.Compat.NameKey(name)
     local entry = active[key] or { name = name, glows = {} }
     entry.unit = unit
+    entry.test = test or nil
     entry.expires = GetTime() + (settings().summonSeconds or 30)
     active[key] = entry
     if show(entry) == 0 then
@@ -217,4 +220,4 @@ end
 for _, event in ipairs(EVENTS) do ART:RegisterEvent(event, onChat) end
 
 -- A test on your own frame.
-ART:AddSlashCommand("summonglow", function() Glow.Request(ART.Compat.PlayerName()) end, "light up your own frame, to see the summon glow")
+ART:AddSlashCommand("summonglow", function() Glow.Request(ART.Compat.PlayerName(), true) end, "light up your own frame, to see the summon glow")
