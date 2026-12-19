@@ -99,11 +99,14 @@ Main.RegisterPage("pulllog", function(page)
     empty:SetPoint("RIGHT", -PAD, 0)
     empty:SetWordWrap(true)
 
+    -- Both tables scroll together: a long night has more bosses than the window is high.
+    local body, setHeight, scroll = W.ScrollBody(page, ROW_H * 3, 56, 40)
+
     -- Per boss.
-    local sumHead = label(page, "BOSSES", -2, "text")
-    sumHead:SetPoint("TOPLEFT", PAD, -62)
+    local sumHead = label(body, "BOSSES", -2, "text")
+    sumHead:SetPoint("TOPLEFT", PAD, -6)
     W.OnAccent(function(r, g, b) sumHead:SetTextColor(r, g, b) end)
-    local summary = makeTable(page, {
+    local summary = makeTable(body, {
         { "Boss", 200 }, { "Pulls", 60, "CENTER" }, { "Kills", 60, "CENTER" }, { "Best wipe", 90, "CENTER" },
         { "Kill time", 80, "CENTER" }, { "In combat", 90, "CENTER" },
     })
@@ -111,22 +114,11 @@ Main.RegisterPage("pulllog", function(page)
     summary:SetPoint("RIGHT", -PAD, 0)
 
     -- Every pull.
-    local pullHead = label(page, "PULLS", -2, "text")
+    local pullHead = label(body, "PULLS", -2, "text")
     W.OnAccent(function(r, g, b) pullHead:SetTextColor(r, g, b) end)
-    local pulls = makeTable(page, {
+    local pulls = makeTable(body, {
         { "#", 40, "CENTER" }, { "Time", 60, "CENTER" }, { "Boss", 220 }, { "Combat", 70, "CENTER" }, { "Result", 160 },
     })
-    local scroll = CreateFrame("ScrollFrame", nil, page)
-    scroll:SetPoint("TOPLEFT", pulls, "TOPLEFT", 0, -ROW_H - 2)
-    scroll:SetPoint("BOTTOMRIGHT", -PAD, 40)
-    pulls.body = CreateFrame("Frame", nil, scroll)
-    pulls.body:SetSize(10, 10)
-    scroll:SetScrollChild(pulls.body)
-    scroll:EnableMouseWheel(true)
-    scroll:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = max(0, pulls.body:GetHeight() - self:GetHeight())
-        self:SetVerticalScroll(min(maxScroll, max(0, self:GetVerticalScroll() - delta * ROW_H * 3)))
-    end)
     local totals = label(page, "", -1, "textDim")
     totals:SetPoint("BOTTOMLEFT", PAD, 16)
 
@@ -180,14 +172,13 @@ Main.RegisterPage("pulllog", function(page)
         pulls:ClearAllPoints()
         pulls:SetPoint("TOPLEFT", pullHead, "BOTTOMLEFT", 0, -6)
         pulls:SetPoint("RIGHT", -PAD, 0)
-        pulls:SetHeight(ROW_H)
         -- Newest first.
         local count = #list
         for i = 1, count do
             local p = list[count - i + 1]
             local r = pulls:Row(i)
             r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+            r:SetPoint("TOPLEFT", pulls, "TOPLEFT", 0, -(i * ROW_H))
             r:SetSize(pulls.width, ROW_H)
             r.bg:SetAlpha(i % 2 == 0 and 0.6 or 0.25)
             r.cells[1]:SetText(count - i + 1)
@@ -198,7 +189,9 @@ Main.RegisterPage("pulllog", function(page)
             r:Show()
         end
         for i = count + 1, #pulls.rows do pulls.rows[i]:Hide() end
-        pulls.body:SetSize(pulls.width, count * ROW_H)
+        pulls:SetHeight((count + 1) * ROW_H)
+        -- the two headings (14) with their gaps, the two tables, and some air at the end
+        setHeight(6 + 14 + 6 + (#bosses + 1) * ROW_H + 18 + 14 + 6 + (count + 1) * ROW_H + 8)
         totals:SetText(("%d pull%s \194\183 %d kill%s \194\183 %s in combat"):format(
             total.pulls, total.pulls == 1 and "" or "s", total.kills, total.kills == 1 and "" or "s", PullLog.FormatTime(total.combat)))
     end

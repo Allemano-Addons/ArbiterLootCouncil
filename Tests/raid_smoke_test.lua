@@ -1231,6 +1231,37 @@ step("auto assist when they join", function()
     assert(#promotedUnits == 2, "promoted twice")
 end)
 
+step("raid roles: tanks by a secure click, master loot by the addon", function()
+    local Roles, s = ART.Roles, ART.db.invite
+    local set = {}
+    local tanks = {}
+    SetLootMethod = function(method, name) set[#set + 1] = method .. ":" .. name end
+    GetPartyAssignment = function(kind, unit) return kind == "MAINTANK" and tanks[unit] or false end
+    s.tanksOn, s.tanks = true, "Whissel Ljud, kogosh, Somebody"
+    s.mlOn, s.masterLooter = true, "Somebody, Nobody"
+    assert(Roles.TankMacro() == "/mt raid3\n/mt raid2", "macro: " .. Roles.TankMacro())
+    fire("GROUP_ROSTER_UPDATE")
+    fire("GROUP_ROSTER_UPDATE")
+    assert(#set == 1 and set[1] == "master:Nobody Here", "master loot: " .. table.concat(set, ","))
+    Roles.ApplyNow()
+    assert(#set == 2, "Set roles now did not set master loot again")
+    SlashCmdList.ARBITERRAID("roles")
+    assert(ART.db.window.page == "roles", "/art roles")
+    ART.RoleUI.Refresh(true)
+    local button
+    for _, fr in ipairs(allFrames) do
+        if fr._template == "SecureActionButtonTemplate" and fr._attr.macrotext == "/mt raid3\n/mt raid2" then button = fr end
+    end
+    assert(button, "no secure main tank button")
+    fire("PLAYER_REGEN_DISABLED")
+    assert(button._attr.macrotext == "", "the macro stayed in combat")
+    tanks.raid2, tanks.raid3 = true, true
+    fire("PLAYER_REGEN_ENABLED")
+    assert(#Roles.MissingTanks() == 0, "tanks still missing")
+    s.tanksOn, s.mlOn = false, false
+    SetLootMethod, GetPartyAssignment = nil, nil
+end)
+
 -- ---------------------------------------------------------------------------
 -- Toolbar
 -- ---------------------------------------------------------------------------
@@ -2420,7 +2451,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 29, "only " .. count .. " pages")
+    assert(count == 30, "not 30 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()

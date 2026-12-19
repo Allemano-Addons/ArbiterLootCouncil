@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.14-beta
+**New in this version**
+- **Raid roles.** A new **Roles** page (Preparation, or `/art roles`) for the raid leader: **assistants** are promoted when they join, **master loot** goes to the first of your list who is in the raid, and **main tanks** are set with one click on the box that appears (the game does not let an addon set them by itself). "Give assist to" moved here from Invites.
+- **Clearer tabs** at the top of the pages.
+- **by Allemano Addons** in the lower left corner.
+- **Fix: the Pull log ran out of the window** on a long night. It now scrolls with the mouse wheel.
+
+**Also new today (0.9.11 to 0.9.13)**
+- **Ready check:** columns for **Major Mana Potions** in the bags (red when none, yellow below 5), and for the **Dragonbreath Chili** and **Gift of Arthas** buffs. All optional.
+- **The trade time bar** in the loot window is thicker and coloured: green, orange under half an hour, red under ten minutes.
+- **The close button of the ready check window** is easier to see.
+- **Fix: the summon glow also lit your own unit frame.**
+- **Fix: General settings, Advanced ran out of the window.** It now scrolls.
+
 ## 0.9.13-beta
 - **The trade time bar in the loot window is easier to see:** thicker, coloured (green, orange under half an hour, red under ten minutes), over a track that shows how much of the four hours is gone.
 - **The close button of the ready check window stands out:** a white cross on a dark square, red under the mouse.

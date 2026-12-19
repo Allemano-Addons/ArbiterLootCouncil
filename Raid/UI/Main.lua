@@ -10,7 +10,7 @@ ART.Main = Main
 
 local WIDTH, HEIGHT = 1220, 700
 local MIN_W, MIN_H, MAX_W, MAX_H = 900, 560, 1800, 1200
-local SIDEBAR_W, HEADER_H, FOOTER_H, LOGO_H = 210, 72, 30, 52
+local SIDEBAR_W, HEADER_H, FOOTER_H, LOGO_H = 210, 72, 44, 52
 local ITEM_H, HEADING_H = 32, 28
 local TABS_H = 38
 
@@ -26,7 +26,7 @@ Main.NAV = {
     } },
     { "Raid tools", {
         { id = "planning", label = "Planning", tabs = { { "notes", "Notes" }, { "visualnote", "Visual note" }, { "reminders", "Reminders" } } },
-        { id = "preparation", label = "Preparation", tabs = { { "raidcheck", "Raid check" }, { "invites", "Invites" },
+        { id = "preparation", label = "Preparation", tabs = { { "raidcheck", "Raid check" }, { "invites", "Invites" }, { "roles", "Roles" },
             { "buffs", "Buff assignments" }, { "summons", "Summons" } } },
         { id = "groups", label = "Groups", tabs = { { "groups", "Groups" } } },
         { id = "encounter", label = "Encounter", tabs = { { "marks", "Marks" }, { "timers", "Timers" }, { "pulllog", "Pull log" },
@@ -332,14 +332,17 @@ local function buildSidebar()
     sub:SetPoint("LEFT", art, "RIGHT", 8, 0)
     sub:SetText("")
 
-    -- Footer: version and guild.
+    -- Footer: version and guild, and who makes it.
     local footer = CreateFrame("Frame", nil, side)
     footer:SetPoint("BOTTOMLEFT")
     footer:SetPoint("BOTTOMRIGHT")
     footer:SetHeight(FOOTER_H)
     W.Line(footer, "top", "line")
     frame.footerText = W.Text(footer, -2, "textFaint")
-    frame.footerText:SetPoint("LEFT", 18, 0)
+    frame.footerText:SetPoint("TOPLEFT", 18, -8)
+    local maker = W.Text(footer, -2, "textFaint")
+    maker:SetPoint("BOTTOMLEFT", 18, 8)
+    maker:SetText("by Allemano Addons")
 
     -- Scrolling navigation.
     local scroll = CreateFrame("ScrollFrame", nil, side)
@@ -410,6 +413,20 @@ local function buildSidebar()
     end)
 end
 
+-- A tab is a box standing on the strip's line: the chosen one filled and underlined in the accent colour, the
+-- others faintly filled, so it is clear that they can be clicked.
+local function paintTab(b)
+    if b.selected then
+        local r, g, bl = Theme:Accent()
+        b.fill:SetColorTexture(r, g, bl, 0.18)
+    else
+        b.fill:SetColorTexture(1, 1, 1, b.hover and 0.10 or 0.04)
+    end
+    local r, g, bl = Theme:Color("text")
+    b.text:SetTextColor(r, g, bl, (b.selected or b.hover) and 1 or 0.72)
+    b.underline:SetShown(b.selected and true or false)
+end
+
 -- One row of tabs under the header; every entry has its own set, shown when the entry is chosen.
 local function buildTabs()
     tabStrip = CreateFrame("Frame", nil, frame)
@@ -424,21 +441,26 @@ local function buildTabs()
             for _, tab in ipairs(entry.tabs) do
                 local b = CreateFrame("Button", nil, tabStrip)
                 b.page, b.entry = tab[1], entry.id
-                b.text = W.Text(b, 0, "textDim")
+                b.fill = b:CreateTexture(nil, "BACKGROUND")
+                b.fill:SetAllPoints()
+                b.text = W.Text(b, 0, "text")
                 b.text:SetPoint("CENTER", 0, 0)
                 b.text:SetText(tab[2])
-                local width = (b.text:GetStringWidth() or 60) + 24
-                b:SetSize(width, TABS_H)
+                local width = (b.text:GetStringWidth() or 60) + 30
+                b:SetSize(width, TABS_H - 8)
                 b:SetPoint("BOTTOMLEFT", x, 0)
-                x = x + width + 4
+                x = x + width + 2
                 b.underline = b:CreateTexture(nil, "OVERLAY")
                 b.underline:SetHeight(2)
                 b.underline:SetPoint("BOTTOMLEFT")
                 b.underline:SetPoint("BOTTOMRIGHT")
-                W.OnAccent(function(r, g, bl) b.underline:SetColorTexture(r, g, bl, 1) end)
+                W.OnAccent(function(r, g, bl)
+                    b.underline:SetColorTexture(r, g, bl, 1)
+                    paintTab(b)
+                end)
                 b.underline:Hide()
-                b:SetScript("OnEnter", function(self) if not self.selected then self.text:SetTextColor(Theme:Color("text")) end end)
-                b:SetScript("OnLeave", function(self) if not self.selected then self.text:SetTextColor(Theme:Color("textDim")) end end)
+                b:SetScript("OnEnter", function(self) self.hover = true paintTab(self) end)
+                b:SetScript("OnLeave", function(self) self.hover = false paintTab(self) end)
                 b:SetScript("OnClick", function(self) Main.Show(self.page) end)
                 b:Hide()
                 tabButtons[#tabButtons + 1] = b
@@ -456,8 +478,8 @@ local function selectNav(id)
         b:SetShown(mine)
         if mine then count = count + 1 end
         b.selected = b.page == id
-        b.underline:SetShown(b.selected)
-        b.text:SetTextColor(Theme:Color(b.selected and "text" or "textDim"))
+        b.hover = false
+        paintTab(b)
     end
     tabStrip:SetShown(count > 1)
     content:ClearAllPoints()

@@ -162,7 +162,8 @@ local function initDB()
     db.personal = db.personal or {} -- [guid] = personal note text
     db.noteWindow = db.noteWindow or {}
     db.invite = db.invite or {}   -- invite tools (see Invites.lua)
-    fillDefaults(db.invite, { ranks = {}, keyword = "inv", keywordOn = false, guildOnly = true, autoConvert = true, assists = "",
+    fillDefaults(db.invite, { ranks = {}, keyword = "inv", keywordOn = false, guildOnly = true, autoConvert = true, assists = "", assistsOn = true,
+        tanksOn = false, tanks = "", mlOn = false, masterLooter = "",
         announce = "GUILD", announceText = "Inviting the raid roster now. Whisper me if you are missing an invite." })
     db.roster = db.roster or { text = "" } -- pasted OXM roster (text = the one being worked on)
     db.roster.profiles = db.roster.profiles or {} -- saved rosters by name (like MRT)

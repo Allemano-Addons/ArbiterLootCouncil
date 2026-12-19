@@ -334,6 +334,55 @@ function W.HideTooltip()
 end
 
 -- Small square button with an "x" (text glyph: Friz Quadrata lacks fancy symbols).
+-- A part of a page with more rows than fit: they go on a body that the mouse wheel moves, with a thin marker at
+-- the right edge that shows where one is. `top` and `bottom` keep that much of the page free. Returns the body
+-- and a function that sets its height (call it when the rows are filled).
+function W.ScrollBody(page, step, top, bottom)
+    local scroll = CreateFrame("ScrollFrame", nil, page)
+    scroll:SetPoint("TOPLEFT", 0, -(top or 0))
+    scroll:SetPoint("BOTTOMRIGHT", 0, bottom or 0)
+    local body = CreateFrame("Frame", nil, scroll)
+    body:SetSize(10, 10)
+    scroll:SetScrollChild(body)
+    local mark = CreateFrame("Frame", nil, scroll:GetParent())
+    mark:SetWidth(3)
+    mark.fill = mark:CreateTexture(nil, "OVERLAY")
+    mark.fill:SetAllPoints()
+    mark.fill:SetColorTexture(1, 1, 1, 0.3)
+    mark:Hide()
+
+    local function place()
+        local view, full = scroll:GetHeight() or 0, body:GetHeight() or 0
+        local more = full - view
+        if more <= 1 then
+            scroll:SetVerticalScroll(0)
+            mark:Hide()
+            return
+        end
+        local at = math.min(more, math.max(0, scroll:GetVerticalScroll() or 0))
+        scroll:SetVerticalScroll(at)
+        local height = math.max(24, view * view / full)
+        mark:SetHeight(height)
+        mark:ClearAllPoints()
+        mark:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -3, -(view - height) * at / more)
+        mark:Show()
+    end
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(_, delta)
+        scroll:SetVerticalScroll((scroll:GetVerticalScroll() or 0) - delta * step)
+        place()
+    end)
+    scroll:SetScript("OnSizeChanged", function(self)
+        body:SetWidth(self:GetWidth() or 10)
+        place()
+    end)
+    return body, function(height)
+        body:SetWidth(scroll:GetWidth() or 10)
+        body:SetHeight(height)
+        place()
+    end, scroll
+end
+
 function W.CloseButton(parent, onClick)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(24, 24)

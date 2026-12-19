@@ -184,8 +184,10 @@ local function assistKeys()
 end
 
 local promoted = {} -- [nameKey] = true: asked once per session
-local function autoAssist()
-    if not IsInRaid() or not UnitIsGroupLeader("player") then return end
+-- `again` (the Roles page): also those already asked, for someone who was demoted.
+local function autoAssist(again)
+    if settings().assistsOn == false or not IsInRaid() or not UnitIsGroupLeader("player") then return end
+    if again then wipe(promoted) end
     local keys = assistKeys()
     if not next(keys) then return end
     for _, m in ipairs(ART.Compat.RaidRoster()) do
@@ -196,6 +198,8 @@ local function autoAssist()
         end
     end
 end
+
+Invites.AutoAssist = autoAssist
 
 ART:RegisterEvent("GROUP_ROSTER_UPDATE", function()
     for key in pairs(outstanding) do
