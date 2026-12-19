@@ -94,6 +94,7 @@ end)
 local DEFAULT_SETTINGS = {
     debugComm = false,     -- print every addon message sent and received
     accent = "45C97E",       -- Arbiter green
+    theme = "original",     -- "original" or "modern" (see Theme.lua)
     useClassColor = false,
     font = "Friz Quadrata",
     textSize = "M",        -- S / M / L
@@ -230,6 +231,9 @@ end
 ART:RegisterEvent("ADDON_LOADED", function(_, name)
     if name ~= addonName then return end
     initDB()
+    -- Before any window is built: the colours and corners of the chosen theme.
+    ART.Theme:Apply(ART.db.settings.theme)
+    if ALC and ALC.UI and ALC.UI.ApplyTheme then ALC.UI.ApplyTheme(ART.db.settings.theme) end
     ART.version = "0.16.3" -- the raid tools version, compared with players who run Allemano Raid Tools
     -- Errors from an older version were fixed (or are no longer relevant): drop them.
     for i = #ART.errors, 1, -1 do

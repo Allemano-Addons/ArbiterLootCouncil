@@ -101,7 +101,7 @@ local function fitRadius(radius, w, h)
 end
 
 function W.Round(tex, radius)
-    if not tex or tex.round then return tex end
+    if not tex or tex.round or Theme.modern then return tex end -- Modern has square corners
     radius = radius or Theme.radius.control
     local parent = tex:GetParent()
     local layer, sub = tex:GetDrawLayer()
@@ -197,7 +197,7 @@ function W.Round(tex, radius)
 end
 
 function W.RoundBorder(b, radius)
-    if not b or b.round then return b end
+    if not b or b.round or Theme.modern then return b end
     radius = radius or Theme.radius.control
     local frame = b.top:GetParent()
     local layer, sub = b.top:GetDrawLayer()
@@ -699,6 +699,8 @@ function W.Button(parent, label, style, onClick, height)
         end
     end
     function b:SetLabel(text)
+        -- capitals in Modern (never for a text with colour codes, which are case sensitive)
+        if Theme.modern and not text:find("|", 1, true) then text = strupper(text) end
         self.text:SetText(text)
         self:SetWidth(max(60, self.text:GetStringWidth() + 28))
     end

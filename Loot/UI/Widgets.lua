@@ -21,6 +21,22 @@ UI.color = {
 	accent = { 0.271, 0.788, 0.494, 1 },
 }
 
+-- Arbiter Modern (the theme setting): the colours change in place, so that code that holds a colour table sees
+-- them, and shapes are drawn with square corners.
+local MODERN = {
+	bg = "0E1013", panel = "15171C", panelHover = "1E2127", border = "2A2E36", text = "E8E6E0", muted = "8E929B",
+	gold = "C9A85C", goldTint = "25200F", danger = "E0564F", accent = "C9A85C",
+}
+
+function UI.ApplyTheme(name)
+	UI.square = name == "modern"
+	if not UI.square then return end
+	for key, hex in pairs(MODERN) do
+		local color = UI.color[key]
+		for i = 1, 3 do color[i] = tonumber(string.sub(hex, i * 2 - 1, i * 2), 16) / 255 end
+	end
+end
+
 -- Textures shipped with the addon (Media/). Paths take no file extension.
 UI.MEDIA = "Interface\\AddOns\\Arbiter\\Media\\Loot\\"
 UI.LOGO = UI.MEDIA .. "Logo\\alc_mark_64"
@@ -178,6 +194,12 @@ end
 
 -- A rounded background filling `frame`. Colour it with UI.SetTextureColor(fill, colour).
 function UI.NewFill(frame, radius)
+	if UI.square then
+		local t = frame:CreateTexture(nil, "BACKGROUND")
+		t:SetColorTexture(1, 1, 1, 1) -- coloured by vertex colour, like the shaped pieces
+		t:SetAllPoints()
+		return shapeObject({ t })
+	end
 	radius = nearestRadius(radius or 6)
 	return shapeObject(slice(frame, UI.SHAPES .. "fill_r" .. radius, radius + 2, "BACKGROUND", true))
 end
@@ -186,6 +208,21 @@ end
 -- frame's contents); an icon's frame uses OVERLAY, so the ring also rounds the icon's corners.
 function UI.AddBorder(frame, c, thickness, radius, layer)
 	thickness = thickness == 2 and 2 or 1
+	if UI.square then
+		local lines = {}
+		for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+			{ "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+			local t = frame:CreateTexture(nil, layer or "BORDER")
+			t:SetColorTexture(1, 1, 1, 1)
+			t:SetPoint(side[1], frame, side[1], 0, 0)
+			t:SetPoint(side[2], frame, side[2], 0, 0)
+			if side[3] then t:SetHeight(thickness) else t:SetWidth(thickness) end
+			lines[#lines + 1] = t
+		end
+		local square = shapeObject(lines)
+		square:SetColor(c)
+		return square
+	end
 	radius = nearestRadius(radius or 6)
 	local border = shapeObject(slice(frame, UI.SHAPES .. "ring_r" .. radius .. "_t" .. thickness, radius + 2, layer or "BORDER", false))
 	border:SetColor(c)

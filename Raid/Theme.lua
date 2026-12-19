@@ -24,6 +24,21 @@ Theme.colors = {
     bad       = { hex("E0564F") },
 }
 
+-- Two looks. "original" is the table above; "modern" is darker, with square corners, thin lines, capitals and
+-- gold. The choice is applied once, when the saved settings are read, so switching it asks for a reload.
+Theme.THEMES = { { value = "original", label = "Arbiter Original" }, { value = "modern", label = "Arbiter Modern" } }
+Theme.MODERN_ACCENT = "C9A85C"
+local MODERN = {
+    window = "0E1013", sidebar = "121418", field = "15171C", selected = "1E2127", line = "2A2E36",
+    text = "E8E6E0", textDim = "8E929B", textFaint = "666B74", good = "4CC07A", warn = "C9A85C", bad = "E0564F",
+}
+
+function Theme:Apply(name)
+    self.modern = name == "modern"
+    if not self.modern then return end
+    for key, value in pairs(MODERN) do self.colors[key] = { hex(value) } end
+end
+
 Theme.size = {
     titleH = 40,
     padding = 12,
@@ -63,6 +78,8 @@ function Theme:Accent()
         if r then return r, g, b end
     end
     local a = type(s.accent) == "string" and #s.accent == 6 and s.accent or self.DEFAULT_ACCENT
+    -- Modern is gold where Original is green; a colour picked by hand holds in both.
+    if self.modern and a == self.DEFAULT_ACCENT then a = self.MODERN_ACCENT end
     return hex(a)
 end
 

@@ -63,7 +63,12 @@ end
 local function paintNav(b)
     local r, g, bl = Theme:Accent()
     b.mark:SetShown(b.selected and true or false)
-    if b.selected then
+    if b.selected and Theme.modern then
+        -- Modern: a flat box instead of the fading colour, and the text in the accent
+        b.bg:SetColorTexture(Theme:Color("selected"))
+        b.text:SetTextColor(r, g, bl)
+        b.icon:SetVertexColor(r, g, bl, 1)
+    elseif b.selected then
         fade(b.bg, r, g, bl, 0.28)
         b.text:SetTextColor(Theme:Color("text"))
         b.icon:SetVertexColor(r, g, bl, 1)
@@ -327,7 +332,7 @@ local function buildSidebar()
     end
     local art = W.Text(logo, 4, "text")
     art:SetPoint("LEFT", square, "RIGHT", 8, 0)
-    art:SetText("ARBITER")
+    art:SetText(Theme.modern and "A R B I T E R" or "ARBITER")
     local sub = W.Text(logo, -1, "textFaint")
     sub:SetPoint("LEFT", art, "RIGHT", 8, 0)
     sub:SetText("")
@@ -389,7 +394,7 @@ local function buildSidebar()
             b.icon:SetTexture(NAV_ICON_PATH .. (NAV_ICONS[entry.id] or "overview"))
             b.text = W.Text(b, 0, "textDim")
             b.text:SetPoint("LEFT", 44, 0)
-            b.text:SetText(entry.label)
+            b.text:SetText(Theme.modern and strupper(entry.label) or entry.label)
             W.OnAccent(function(r, g, bl)
                 b.mark:SetColorTexture(r, g, bl, 1)
                 paintNav(b)
@@ -445,7 +450,7 @@ local function buildTabs()
                 b.fill:SetAllPoints()
                 b.text = W.Text(b, 0, "text")
                 b.text:SetPoint("CENTER", 0, 0)
-                b.text:SetText(tab[2])
+                b.text:SetText(Theme.modern and strupper(tab[2]) or tab[2])
                 local width = (b.text:GetStringWidth() or 60) + 30
                 b:SetSize(width, TABS_H - 8)
                 b:SetPoint("BOTTOMLEFT", x, 0)
@@ -544,7 +549,8 @@ end
 local function refreshHeader()
     local title, sub = statusText()
     local entry = current and entryOf(current)
-    header.title:SetText(entry and entry.label or "Home")
+    local heading = entry and entry.label or "Home"
+    header.title:SetText(Theme.modern and strupper(heading) or heading)
     header.sub:SetText(title == "Raid tools" and sub or (title .. " \194\183 " .. sub))
     local lead -- disabled reason for the leader buttons, nil when allowed
     if not ART.Timers.CanLead() then lead = "Only the raid leader or an assistant can do this." end
@@ -711,6 +717,14 @@ function Main.Toggle(id)
     end
     if frame:IsShown() and not id then frame:Hide() return end
     Main.Show(id or ART.db.window.page or "home")
+end
+
+-- For the tests: forget the built window, so that the next look builds it anew.
+function Main.Discard()
+    if frame then frame:Hide() end
+    frame = nil
+    for _, p in pairs(pages) do p.frame = nil end
+    wipe(placeholders)
 end
 
 function Main.ResetPosition()

@@ -2513,6 +2513,44 @@ step("comm debug toggle", function()
     SlashCmdList.ARBITERRAID("comm debug")
 end)
 step("errors", function() SlashCmdList.ARBITERRAID("errors") end)
+step("Arbiter Modern: every page opens", function()
+    ART.db.settings.theme = "modern"
+    ART.db.settings.accent, ART.db.settings.useClassColor = "45C97E", false
+    ART.Theme:Apply("modern")
+    ALC.UI.ApplyTheme("modern")
+    ART.Main.Discard()
+    local count = 0
+    for _, section in ipairs(ART.Main.VisibleNav()) do
+        for _, entry in ipairs(section[2]) do
+            for _, tab in ipairs(entry.tabs) do
+                ART.Main.Toggle(tab[1])
+                ART.Main.Refresh()
+                assert(ART.db.window.page == tab[1], "page " .. tab[1])
+                count = count + 1
+            end
+        end
+    end
+    assert(count == 30, "not 30 pages: " .. count)
+    local r, g, b = ART.Theme:Accent()
+    assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
+    ART.Main.Toggle("home")
+    ART.db.settings.theme = "original"
+end)
+step("switching theme asks for a reload with a secure button", function()
+    ART.Main.Toggle("appearance")
+    local click
+    for _, fr in ipairs(allFrames) do
+        if fr.value == "modern" and scripts[fr] and scripts[fr].OnClick then click = fr end
+    end
+    assert(click, "no Modern choice")
+    scripts[click].OnClick(click, "LeftButton")
+    local reload
+    for _, fr in ipairs(allFrames) do
+        if fr._template == "SecureActionButtonTemplate" and fr._attr.macrotext == "/reload" then reload = fr end
+    end
+    assert(reload, "no secure reload button")
+    ART.db.settings.theme = "original"
+end)
 step("no addon errors recorded", function()
     assert(#ART.errors == 0, "recorded: " .. tostring(ART.errors[1] and ART.errors[1].msg))
 end)

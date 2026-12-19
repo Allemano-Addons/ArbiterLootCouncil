@@ -56,9 +56,66 @@ local function newPage(page, controlX)
     return p
 end
 
-Main.RegisterPage("appearance", function(page)
+-- Asks for a reload. The game blocks ReloadUI() from an addon, so the button is a secure one that runs /reload.
+-- The box hangs from UIParent, never from the main window: a secure button would lock its parent in a fight.
+local reloadBox
+local function askReload(message)
+    if InCombatLockdown and InCombatLockdown() then
+        ART:Print(message .. " Type /reload after the fight.")
+        return
+    end
+    if not reloadBox then
+        reloadBox = CreateFrame("Frame", nil, UIParent)
+        reloadBox:SetSize(340, 112)
+        reloadBox:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+        reloadBox:SetFrameStrata("DIALOG")
+        reloadBox:EnableMouse(true)
+        reloadBox.bg = W.Fill(reloadBox, "window", 0.98)
+        reloadBox.bg:SetAllPoints()
+        W.Panel(reloadBox, reloadBox.bg, W.Border(reloadBox, "line"), Theme.radius.panel)
+        reloadBox.text = W.Text(reloadBox, 0, "text")
+        reloadBox.text:SetPoint("TOPLEFT", 16, -16)
+        reloadBox.text:SetPoint("TOPRIGHT", -16, -16)
+        reloadBox.text:SetWordWrap(true)
+        reloadBox.text:SetJustifyH("CENTER")
+        local yes = CreateFrame("Button", nil, reloadBox, "SecureActionButtonTemplate")
+        yes:SetSize(130, 28)
+        yes:SetPoint("BOTTOMRIGHT", reloadBox, "BOTTOM", -4, 14)
+        yes.bg = yes:CreateTexture(nil, "BACKGROUND")
+        yes.bg:SetAllPoints()
+        W.Round(yes.bg)
+        W.OnAccent(function(r, g, b) yes.bg:SetColorTexture(r, g, b, 0.95) end)
+        yes.text = W.Text(yes, 0, "text")
+        yes.text:SetPoint("CENTER")
+        yes.text:SetTextColor(Theme:Color("sidebar"))
+        yes.text:SetText("Reload")
+        yes:SetAttribute("type", "macro")
+        yes:SetAttribute("macrotext", "/reload")
+        yes:RegisterForClicks("AnyUp", "AnyDown")
+        local no = W.Button(reloadBox, "Later", nil, function()
+            if not (InCombatLockdown and InCombatLockdown()) then reloadBox:Hide() end
+        end, 28)
+        no:SetWidth(130)
+        no:SetPoint("BOTTOMLEFT", reloadBox, "BOTTOM", 4, 14)
+        ART:RegisterEvent("PLAYER_REGEN_DISABLED", function() reloadBox:Hide() end)
+    end
+    reloadBox.text:SetText(message)
+    reloadBox:Show()
+end
+
+Main.RegisterPage("appearance", function(outer)
+    local page, setHeight = W.ScrollBody(outer, ROW)
     local p = newPage(page, 350)
     local s = ART.db.settings
+
+    p:Heading("Theme")
+    local themes = W.Segment(page, Theme.THEMES, function(v)
+        if v == (ART.db.settings.theme or "original") then return end
+        ART:SetSetting("theme", v)
+        askReload("The theme changes when the interface is reloaded.")
+    end)
+    themes.refresh = function() themes:Set(ART.db.settings.theme or "original") end
+    p:Row("Look", "Modern: darker, gold, square corners and capitals.", themes, 6)
 
     p:Heading("Accent color")
     local swatches = CreateFrame("Frame", nil, page)
@@ -116,7 +173,10 @@ Main.RegisterPage("appearance", function(page)
     local reset = W.Button(page, "Reset", nil, function() Main.ResetPosition() end, 26)
     p:Row("Window position", "Moves the window back to the center at the default size.", reset)
 
-    return function() p:Refresh() end
+    return function()
+        p:Refresh()
+        setHeight(p.y + 16)
+    end
 end)
 
 -- Toolbar: options on the left, what the bar shows on the right.

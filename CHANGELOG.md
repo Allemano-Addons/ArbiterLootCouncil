@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.15-beta
+- **A second theme: Arbiter Modern.** Darker, gold, square corners and capitals, in the main window and the loot windows. Choose it under General settings, Appearance, **Theme**, and press **Reload**. The look you know is now called **Arbiter Original** and stays the default.
+- The Appearance page scrolls with the mouse wheel.
+
 ## 0.9.14-beta
 **New in this version**
 - **Raid roles.** A new **Roles** page (Preparation, or `/art roles`) for the raid leader: **assistants** are promoted when they join, **master loot** goes to the first of your list who is in the raid, and **main tanks** are set with one click on the box that appears (the game does not let an addon set them by itself). "Give assist to" moved here from Invites.
