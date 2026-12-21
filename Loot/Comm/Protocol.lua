@@ -515,6 +515,13 @@ specs.LOG_SYNC = {
 	end,
 }
 
+-- "A session is running", sent by the loot master shortly after the start. The start is one long message to the
+-- raid that can get lost on the way; whoever has no such session asks for it (STATE_REQUEST).
+specs.SESSION_PING = {
+	allowed = "lm", channel = "GROUP", sid = "new", seq = false,
+	validate = function() return true end,
+}
+
 specs.STATE_REQUEST = {
 	allowed = "group", channel = "WHISPER", sid = "none", seq = false,
 	validate = function() return true end,

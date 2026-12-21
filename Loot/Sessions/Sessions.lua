@@ -41,6 +41,8 @@ local SNAPSHOT_WAIT = 15      -- seconds a snapshot is accepted after asking for
 local SNAPSHOT_COOLDOWN = 2   -- seconds between snapshots to the same player
 local RELOAD_SYNC_DELAY = 5   -- seconds after a reload before asking for state
 local RESTORE_DELAY = 3       -- seconds after a reload before the loot master restores its session
+local PING_AFTER = { 5, 15 }  -- seconds after the start: "a session is running", for whoever missed it
+local ASK_SPREAD = 3          -- those who missed it ask within this many seconds, not all at once
 local UNDO_GRACE = 90         -- seconds a session with every item awarded stays, for Undo award
 local MAX_SAVED_AGE = 6 * 3600 -- a saved session older than this is dropped
 
@@ -207,6 +209,13 @@ local function beginSession(sid, p, restored)
 	Debug:Log("Sessions", "session %s started for %d item(s) (lm %s, council %d, restored=%s)",
 		sid, #session.items, session.lm, #session.council, tostring(session.restored))
 	ALC.Events:Fire("ALC_SESSION_STARTED", session, session.restored)
+	if session and session.sid == sid and session.isLM and not session.restored then
+		for _, delay in ipairs(PING_AFTER) do
+			C_Timer.After(delay, function()
+				if session and session.sid == sid and not session.finishing then ALC.Comm:SendRaid("SESSION_PING", sid, {}) end
+			end)
+		end
+	end
 	if session and session.sid == sid and allAwarded() then finishLater(sid) end -- restored with nothing left open
 	if session.endsAt and session.sid == sid then
 		if session.timeUp then
@@ -451,6 +460,18 @@ local function onSessionStart(_, _, sid, p)
 	beginSession(sid, p, false)
 end
 
+-- The loot master says a session is running. If we do not have it, its start never reached us (or we refused
+-- it): ask for it, the same way as after a /reload.
+local function onSessionPing(_, sender, sid)
+	if isMe(sender) or (session and session.sid == sid) then return end
+	if session then endSession("missed a new session") end
+	Debug:Warn("Sessions", "the start of session %s never reached us: asking %s for it", sid, sender)
+	C_Timer.After(math.random() * ASK_SPREAD, function()
+		if session then return end
+		if ALC.Comm:SendWhisper(sender, "STATE_REQUEST", nil, {}) then awaitingUntil = GetTime() + SNAPSHOT_WAIT end
+	end)
+end
+
 local function onSessionCancel(_, _, _, p)
 	endSession(p.reason)
 end
@@ -608,6 +629,7 @@ function Sessions:Init()
 	local register = ALC.Events.Register
 	register(self, "ALC_COMM_SESSION_START", onSessionStart)
 	register(self, "ALC_COMM_SESSION_CANCEL", onSessionCancel)
+	register(self, "ALC_COMM_SESSION_PING", onSessionPing)
 	register(self, "ALC_COMM_AWARD", onAward)
 	register(self, "ALC_COMM_AWARD_REVOKE", onAwardRevoke)
 	register(self, "ALC_COMM_SESSION_PAUSE", onSessionPause)

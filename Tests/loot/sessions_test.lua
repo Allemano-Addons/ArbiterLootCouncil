@@ -247,6 +247,22 @@ return function(check, H)
 			return not Sessions:IsActive()
 		end)())
 
+	-- The start never reached us: the loot master's ping makes us ask for the session.
+	reset()
+	setGroup({ "Ashvane Moo", "Veyra Moo" }, "Ashvane Moo", "master", 1)
+	H.clock = H.clock + 100
+	H.sent = {}
+	check("a ping for an unknown session is accepted", Comm:Process(env("SESSION_PING", "sidP1", nil, {}), "PARTY", "Ashvane Moo") == true)
+	local _, asked = AceSerializer:Deserialize(H.sent[1] and H.sent[1].text or "")
+	check("and we ask the loot master for it", #H.sent == 1 and asked.t == "STATE_REQUEST" and H.sent[1].target == "Ashvane Moo")
+	Comm:Process(env("STATE_SNAPSHOT", "sidP1", 3, snapPayload), "WHISPER", "Ashvane Moo")
+	check("the answer gives us the session", Sessions:GetActiveSid() == "sidP1")
+	H.sent = {}
+	Comm:Process(env("SESSION_PING", "sidP1", nil, {}), "PARTY", "Ashvane Moo")
+	check("a ping for the session we have asks nothing", #H.sent == 0)
+	check("a ping from somebody else is refused", Comm:Process(env("SESSION_PING", "sidP2", nil, {}), "PARTY", "Veyra Moo") == false)
+	Comm:Process(env("SESSION_CANCEL", "sidP1", 4, { reason = "done" }), "PARTY", "Ashvane Moo")
+
 	check("nothing to request when you are the loot master", (function()
 		setGroup({ "Veyra Moo" }, ME, "master", 0)
 		return Sessions:RequestState() == false

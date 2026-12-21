@@ -190,6 +190,7 @@ return function(check, H)
 	check("a session with everything awarded cannot be paused", (ALC.Sessions:SetPaused(true)) == false)
 
 	-- A session with a mode (Soft Reserve) does not open the council window by itself; a normal one does
+	Sessions, Win = ALC.Sessions, ALC.CouncilWindow -- the ones that live after the reload above
 	Sessions:Cancel("done")
 	run()
 	Win:Hide()

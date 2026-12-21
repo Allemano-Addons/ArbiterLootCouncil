@@ -478,7 +478,7 @@ end
 -- throttle library, so they are not stuck behind the big ones (a session start, a snapshot).
 local ALERT_TYPES = {
 	RESPONSE = true, CANDIDATE_UPDATE = true, VOTE = true, VOTE_UPDATE = true,
-	AWARD = true, AWARD_REVOKE = true, SESSION_PAUSE = true,
+	AWARD = true, AWARD_REVOKE = true, SESSION_PAUSE = true, SESSION_PING = true,
 }
 -- A message longer than one addon message is sent in parts, and the parts of two such messages to
 -- the same place must not mix (both are lost then). So only those that fit in one may go ahead.
@@ -492,7 +492,14 @@ function Comm:SendRaid(t, sid, p)
 	local message = AceSerializer:Serialize(env)
 	local channel = self:GetGroupChannel()
 	if channel then
-		self:SendCommMessage(ALC.PREFIX, message, channel, nil, priorityOf(t, message))
+		-- A message the game refuses is lost for everybody: at least say so in the log.
+		local told
+		self:SendCommMessage(ALC.PREFIX, message, channel, nil, priorityOf(t, message), function(_, sent, total, didSend)
+			if didSend == false and not told then
+				told = true
+				Debug:Warn("Comm", "the game refused to send %s (%s of %s bytes)", t, tostring(sent), tostring(total))
+			end
+		end)
 	end
 	enqueueLoopback(message, channel or "RAID")
 	return true

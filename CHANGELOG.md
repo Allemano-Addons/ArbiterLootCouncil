@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.16-beta
+**Everybody should update: it only helps players who have this version.**
+- **Fix: some raiders did not get the response window.** The start of a session is sent once, and a message lost on the way was never noticed. The loot master now says shortly after the start that a session is running, and whoever does not have it fetches it and gets the window.
+- Those who fetch a session get the auto-pass too.
+- A message the game refuses to send is now written in `/alc debug log`.
+
 ## 0.9.15-beta
 - **A second theme: Arbiter Modern.** Darker, gold, square corners and capitals, in the main window and the loot windows. Choose it under General settings, Appearance, **Theme**, and press **Reload**. The look you know is now called **Arbiter Original** and stays the default.
 - The Appearance page scrolls with the mouse wheel.

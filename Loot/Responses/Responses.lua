@@ -287,6 +287,13 @@ function Responses:Init()
 			if ALC.Sessions:HasResponse(mine.response) then myResponses[mine.item] = mine.response end
 		end
 		ALC.Events:Fire("ALC_RESPONSES_CHANGED")
+		-- who fetched a session they missed gets the auto-pass too; answered items are left alone
+		local current = ALC.Sessions:GetSession()
+		local sid = current and current.sid
+		C_Timer.After(0.5, function()
+			local now = ALC.Sessions:GetSession()
+			if now and now.sid == sid then Responses:AutoPass() end
+		end)
 	end)
 	-- The loot master got its own session back: our answers are in the restored lists.
 	register(self, "ALC_SESSION_RESTORED", function(_, session)
