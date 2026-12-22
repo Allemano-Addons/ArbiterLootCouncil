@@ -4,8 +4,11 @@
 -- words (the Raid announcements page); an empty list switches a request off.
 --
 -- The frame is found among all frames by the unit it shows, so it works with the game's own raid frames and
--- with other addons' (EllesmereUI, Cell, Grid2...) without knowing their names. Nothing is sent: only the
--- chat is read, and a border is drawn over the frame (on our own frame, so the raid frames are not touched).
+-- with other addons' (EllesmereUI, Cell, Grid2...) without knowing their names. The border is drawn over
+-- the frame (on our own frame, so the raid frames are not touched).
+--
+-- A glow for Innervate or BoP ends when the player has the buff, so nobody gives a second one. In boss
+-- fights the game hides buffs, so the caster's Arbiter also tells the group about its own cast (RGT).
 local _, ART = ...
 
 local Glow = {}
@@ -17,9 +20,9 @@ local function settings() return ART.db and ART.db.settings or {} end
 
 -- words = the setting with the code words, seconds = the setting with how long it glows.
 local KINDS = {
-    { id = "summon", words = "summonWords", seconds = "summonSeconds", sound = "summonSound", color = { 1, 0.82, 0.15 }, asks = "a summon" },
-    { id = "innervate", words = "innervateWords", seconds = "requestSeconds", sound = "innervateAlert", class = "DRUID", color = { 0.25, 0.65, 1 }, asks = "Innervate" },
-    { id = "bop", words = "bopWords", seconds = "requestSeconds", sound = "bopAlert", class = "PALADIN", color = { 1, 0.45, 0.75 }, asks = "Blessing of Protection" },
+    { id = "summon", on = "summonGlow", words = "summonWords", seconds = "summonSeconds", sound = "summonSound", color = { 1, 0.82, 0.15 }, asks = "a summon" },
+    { id = "innervate", on = "innervateGlow", words = "innervateWords", seconds = "requestSeconds", sound = "innervateAlert", class = "DRUID", spells = { 29166 }, spell = "Innervate", color = { 0.25, 0.65, 1 }, asks = "Innervate" },
+    { id = "bop", on = "bopGlow", words = "bopWords", seconds = "requestSeconds", sound = "bopAlert", class = "PALADIN", spells = { 1022, 5599, 10278 }, spell = "Blessing of Protection", color = { 1, 0.45, 0.75 }, asks = "Blessing of Protection" },
 }
 local BY_ID = {}
 for _, k in ipairs(KINDS) do BY_ID[k.id] = k end
@@ -30,7 +33,7 @@ Glow.KINDS = KINDS
 local SOUNDS = {
     { value = "off", label = "Off" },
     { value = "voice_innervate", label = "Voice: Innervate", file = "Innervate-Jessica.ogg" },
-    { value = "voice_bop", label = "Voice: BoP", file = "BoP-Jessica.ogg" },
+    { value = "voice_bop", label = "Voice: BoP", file = "Bopp-Jessica.ogg" },
     { value = "raidwarning", label = "Raid warning", kit = "RAID_WARNING", id = 8959 },
     { value = "readycheck", label = "Ready check", kit = "READY_CHECK", id = 8960 },
     { value = "alarm", label = "Alarm clock", kit = "ALARM_CLOCK_WARNING_3", id = 12889 },
@@ -57,10 +60,24 @@ function Glow.PlaySound(value)
     end
 end
 
+-- Those who can answer a request, or asked to hear every call.
+local function hearsIt(k)
+    return not k.class or settings().hearAllCalls or select(2, UnitClass("player")) == k.class
+end
+
+-- Is this spell the answer to that request? By id, or by name for a rank we do not list.
+local function isSpell(k, id, name)
+    if not k.spells then return false end
+    for _, spell in ipairs(k.spells) do
+        if id == spell then return true end
+    end
+    name = name or (id and ART.Compat.SpellInfo(id))
+    return name ~= nil and (name == k.spell or name == ART.Compat.SpellInfo(k.spells[1]))
+end
+
 local lastSound = {} -- [kind] = when: several people asking at once make one sound
 local function soundFor(k)
-    -- Only those who can answer hear it, unless they asked to hear every call.
-    if k.class and not settings().hearAllCalls and select(2, UnitClass("player")) ~= k.class then return end
+    if not hearsIt(k) then return end
     if lastSound[k.id] and GetTime() - lastSound[k.id] < 2 then return end
     lastSound[k.id] = GetTime()
     Glow.PlaySound(settings()[k.sound])
@@ -225,6 +242,15 @@ local function stillOnFrame(entry)
     return true
 end
 
+-- The buff the request asked for is on the player (nothing to see when the game hides buffs).
+local function hasBuff(unit, k)
+    if not (k.spells and ART.RaidCheck and ART.RaidCheck.ReadAuras) then return false end
+    for _, a in ipairs(ART.RaidCheck.ReadAuras(unit) or {}) do
+        if isSpell(k, a.spellId, a.name) then return true end
+    end
+    return false
+end
+
 local function tick()
     local now = GetTime()
     local keys = {}
@@ -232,7 +258,8 @@ local function tick()
     for _, key in ipairs(keys) do
         local entry = active[key]
         local unit = ART.Compat.UnitForName(entry.name)
-        if now >= entry.expires or not unit or (entry.kind == "summon" and summoned(unit)) then
+        if now >= entry.expires or not unit or (entry.kind == "summon" and summoned(unit))
+            or hasBuff(unit, BY_ID[entry.kind]) then
             drop(key)
         elseif unit ~= entry.unit then
             entry.unit = unit
@@ -270,13 +297,54 @@ function Glow.Request(name, test, kind)
     return true
 end
 
+--------------------------------------------------------------------------------
+-- Somebody answered a request: their own cast, told to the others.
+--------------------------------------------------------------------------------
+-- `name` got what was asked for; `from` is who cast it, nil for ourselves.
+function Glow.Taken(name, kind, from)
+    local k, key = BY_ID[kind], ART.Compat.NameKey(name)
+    local entry = key and active[key]
+    if not (k and entry and entry.kind == k.id) then return end
+    drop(key)
+    if from and hearsIt(k) then
+        ART:Print(("%s on %s from %s."):format(k.spell, (name:gsub("%-.*$", "")), (from:gsub("%-.*$", ""))))
+    end
+end
+
+local function secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+
+-- UNIT_SPELLCAST_SENT names the target, UNIT_SPELLCAST_SUCCEEDED says it was cast.
+local casting = {} -- [castGUID] = { kind, target }
+
+ART:RegisterEvent("UNIT_SPELLCAST_SENT", function(_, unit, target, guid, spellId)
+    if unit ~= "player" or secret(target) or secret(guid) or secret(spellId) then return end
+    if type(target) ~= "string" or target == "" or not guid then return end
+    for _, k in ipairs(KINDS) do
+        if isSpell(k, spellId) then casting[guid] = { kind = k.id, target = target } end
+    end
+end)
+
+ART:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, guid)
+    if unit ~= "player" or secret(guid) or not guid then return end
+    local cast = casting[guid]
+    if not cast then return end
+    casting[guid] = nil
+    Glow.Taken(cast.target, cast.kind)
+    if IsInGroup() then ART.Comm.Send("RGT", cast.kind .. "|" .. cast.target) end
+end)
+
+ART.Comm.Register("RGT", function(sender, payload)
+    local kind, target = payload:match("^(%a+)|(.+)$")
+    if kind then Glow.Taken(target, kind, sender) end
+end)
+
 -- The request a chat message asks for: the whole message must be one of its words (any case, a "!" or
 -- "." after it does not matter).
 function Glow.KindFor(text)
     local said = strlower(strtrim((strtrim(text):gsub("[!%.]+$", ""))))
     if said == "" then return nil end
     for _, k in ipairs(KINDS) do
-        if k.id ~= "summon" or settings().summonGlow then
+        if settings()[k.on] then
             for word in (settings()[k.words] or ""):gmatch("[^,]+") do
                 if strlower(strtrim(word)) == said then return k.id end
             end

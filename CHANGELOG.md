@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.19-beta
+**Everybody in the raid should update.**
+- **The Innervate or BoP glow ends when the player gets it**, so nobody gives a second one. In boss fights the game hides buffs: there it needs the caster to have Arbiter, and only works if the game lets the message through.
+- **On/off** for Innervate calls and BoP calls under Raid announcements.
+- A new voice for the BoP call. Restart the game after updating, so the new sound is found.
+
 ## 0.9.18-beta
 **Everybody should update: the glow, the sounds and the summon line only work for players who have this version.**
 - **Innervate and BoP calls.** Write `inner`, `innervate`, `IV` or `BoP` alone in party or raid chat (easy as a macro): your raid frame glows blue or pink, and a voice calls it out. Druids hear Innervate, paladins hear BoP. **Hear all calls** lets the raid leader hear both.

@@ -331,8 +331,10 @@ Main.RegisterPage("announce", function(outer)
 
     p:Heading("Raid frame glow")
     p:Toggle("Hear all calls", "Off: the Innervate sound is for druids and the BoP sound for paladins. Turn on as raid leader or to test.", "hearAllCalls")
+    p:Toggle("Innervate calls", "Off: no glow and no sound for Innervate.", "innervateGlow")
     words("Innervate words", "Written alone in party or raid chat: a blue glow on their frame. Comma separated, empty is off.", "innervateWords")
     sound("Innervate sound", "innervateAlert")
+    p:Toggle("BoP calls", "Off: no glow and no sound for BoP.", "bopGlow")
     words("BoP words", "The same, in pink.", "bopWords")
     sound("BoP sound", "bopAlert")
     local requestTime = W.Slider(page, 5, 60, 5, 200, function(v) return v .. " s" end,

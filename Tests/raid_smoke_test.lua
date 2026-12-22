@@ -616,7 +616,7 @@ step("summon glow: 123 in the group chat lights up the frame", function()
     ART.db.settings.hearAllCalls = true
     advance(5)
     fire("CHAT_MSG_RAID", "bop", "Whissel Ljud-Realm")
-    assert(#played == 2 and played[2] == "BoP-Jessica.ogg", "hear all calls: " .. #played)
+    assert(#played == 2 and played[2] == "Bopp-Jessica.ogg", "hear all calls: " .. #played)
     advance(5)
     ART.db.settings.innervateAlert = "off"
     fire("CHAT_MSG_RAID", "iv", "Whissel Ljud-Realm")
@@ -624,6 +624,34 @@ step("summon glow: 123 in the group chat lights up the frame", function()
     ART.db.settings.innervateAlert = "voice_innervate"
     ART.db.settings.hearAllCalls = false
     PlaySound, PlaySoundFile = nil, nil
+    ART.db.settings.innervateGlow = false
+    assert(Glow.KindFor("iv") == nil and Glow.KindFor("bop") == "bop", "innervate calls off")
+    ART.db.settings.innervateGlow, ART.db.settings.bopGlow = true, false
+    assert(Glow.KindFor("iv") == "innervate" and Glow.KindFor("bop") == nil, "bop calls off")
+    ART.db.settings.bopGlow = true
+    -- The glow ends when the buff is there: seen on the player, or told by the caster.
+    advance(20)
+    fire("CHAT_MSG_RAID", "iv", "Kogosh Boll-Realm")
+    advance(1)
+    assert(Glow.Active()["kogosh boll"], "still waiting for Innervate")
+    auraOverride.raid2 = { { name = "Innervate", spellId = 29166 } }
+    advance(1)
+    assert(not Glow.Active()["kogosh boll"], "Innervate is on: the glow ends")
+    auraOverride.raid2 = nil
+    fire("CHAT_MSG_RAID", "bop", "Whissel Ljud-Realm")
+    fire("UNIT_SPELLCAST_SENT", "player", "Whissel Ljud", "cast-1", 10278)
+    assert(Glow.Active()["whissel ljud"], "not cast yet")
+    sent = {}
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 10278)
+    assert(not Glow.Active()["whissel ljud"], "our own cast ends it")
+    assert(sent[1] and sent[1].text:find("RGT|", 1, true) and sent[1].text:find("bop|Whissel Ljud", 1, true), "and is told to the group")
+    fire("CHAT_MSG_RAID", "iv", "Kogosh Boll-Realm")
+    fire("CHAT_MSG_ADDON", "ART", "1|RGT|7|1|1|bop|Kogosh Boll", "RAID", "Somebody-Realm")
+    assert(Glow.Active()["kogosh boll"], "another spell does not end it")
+    fire("CHAT_MSG_ADDON", "ART", "1|RGT|8|1|1|innervate|Kogosh Boll", "RAID", "Somebody-Realm")
+    assert(not Glow.Active()["kogosh boll"], "the caster's message ends it")
+    sent = {}
+
     advance(20)
     fire("CHAT_MSG_RAID", "123", "Kogosh Boll-Realm")
     entry = Glow.Active()["kogosh boll"]
