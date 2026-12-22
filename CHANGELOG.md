@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.17-beta
+**Everybody should update: the council only sees your list if you and the loot master have this version.**
+- **Gear planner.** A new page under Loot (or `/art bis`) that shows your BiS list as a character frame, with a green check on what you have. Turn your character by dragging it.
+- **Import a list** from a gear planner export (`OXM:`), or make a new one and click a slot: search about 5,700 blue and better items, shift-click one from your bags or chat, or drag it in.
+- **2nd choice.** A small box beside each slot for your second best.
+- **In loot sessions** your response window marks items on your list (gold for BiS, silver for 2nd), and the council sees **BIS** or **2ND** beside your name, or "not on list".
+- **One list counts.** With several lists, you choose which one the loot sessions use.
+- Your lists are saved on your character. Only the answer for the item being voted on is sent.
+
 ## 0.9.16-beta
 **Everybody should update: it only helps players who have this version.**
 - **Fix: some raiders did not get the response window.** The start of a session is sent once, and a message lost on the way was never noticed. The loot master now says shortly after the start that a session is running, and whoever does not have it fetches it and gets the window.

@@ -130,6 +130,12 @@ local function layoutRow(row, index, compact)
 	row:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, top)
 	row:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, top)
 
+	row.bis:ClearAllPoints()
+	if compact then
+		row.bis:SetPoint("RIGHT", row, "LEFT", RANK_X - 8, 0)
+	else
+		row.bis:SetPoint("RIGHT", row, "LEFT", RANK_X - 8, -10)
+	end
 	row.name:ClearAllPoints()
 	if compact then
 		row.name:SetPoint("LEFT", row, "LEFT", NAME_X, 0)
@@ -176,6 +182,24 @@ local function newRow(index)
 	row.name:SetWidth(RANK_X - NAME_X - 8)
 	row.class = UI.NewText(row, 11, c.muted)
 	row.class:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+
+	-- Whether the item is on the player's imported BiS list; hover for which list.
+	row.bis = CreateFrame("Button", nil, row)
+	row.bis:SetSize(46, 16)
+	row.bis.bg = UI.NewFill(row.bis, 4)
+	UI.SetTextureColor(row.bis.bg, c.gold, 0.22)
+	row.bis.text = UI.NewText(row.bis, 10, c.gold, "CENTER")
+	row.bis.text:SetPoint("CENTER", 0, 0)
+	row.bis.text:SetText("BIS")
+	row.bis:SetScript("OnEnter", function(self)
+		if not self.lists then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(self.second and L["2nd choice on their list"] or L["BiS on their list"])
+		GameTooltip:AddLine(self.lists, 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	row.bis:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	row.bis:Hide()
 
 	-- The player's guild rank, and the note they wrote (the full note shows on hover).
 	row.rank = UI.NewText(row, 12, c.text)
@@ -1277,7 +1301,21 @@ local function renderRow(row, entry, myVote, topVotes, isLM, compact, open, isWi
 	row.name:SetTextColor(classColor[1], classColor[2], classColor[3], 1)
 	if entry.waiting then row.name:SetTextColor(classColor[1], classColor[2], classColor[3], 0.55) end
 	row.name:SetText(entry.name)
-	row.class:SetText(localizedClass(entry.class))
+	-- On their list: the badge (and the name makes room for it). Lists without the item: said after the class.
+	local onList = entry.bis ~= nil and entry.bis ~= ""
+	row.bis.lists = onList and entry.bis or nil
+	row.bis:SetShown(onList)
+	-- BiS in gold, a 2nd choice in silver
+	local second = onList and entry.bisRank == 2
+	row.bis.second = second
+	local tagColor = second and { 0.75, 0.79, 0.86 } or c.gold
+	row.bis.text:SetText(second and "2ND" or "BIS")
+	row.bis.text:SetTextColor(tagColor[1], tagColor[2], tagColor[3], 1)
+	UI.SetTextureColor(row.bis.bg, tagColor, 0.22)
+	row.name:SetWidth(RANK_X - NAME_X - 8 - (onList and 50 or 0))
+	local classText = localizedClass(entry.class)
+	if entry.bis == "" then classText = classText .. " \194\183 " .. L["not on list"] end
+	row.class:SetText(classText)
 	row.rank:SetText(entry.rank or "")
 	row.note:SetText(entry.note or "")
 	row.noteButton.fullNote = entry.note

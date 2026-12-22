@@ -20,6 +20,10 @@ Arbiter embeds these libraries in `Libs/`, unchanged:
 
 Loot councils are a long-standing way of handing out loot in World of Warcraft, and addons such as RCLootCouncil are well known. The loot council part was written independently for Allemano's guild and is not a copy of any of them. The idea of an item strip along the council window, for example, is common to such addons.
 
+## Item data
+
+The items the gear planner lists (`Loot/Gear/ItemData.lua`) are generated from the game's own item table, exported through wago.tools. Item names are Blizzard Entertainment's.
+
 ## Art
 
 The marks, logos and icons in `Media/` come from the Allemano brand library, made for this project.

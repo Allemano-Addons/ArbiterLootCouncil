@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Arbiter item scan (tool)
+## Notes: Asks the game for the items Arbiter's list lacks. A one-time tool, not part of Arbiter.
+## Author: Allemano
+## SavedVariables: ArbiterScanDB
+
+IDs.lua
+Scan.lua

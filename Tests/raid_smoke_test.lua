@@ -491,7 +491,7 @@ step("sidebar: a short menu, the pages as tabs, tools not built left out", funct
     end
     local count = 0
     for _ in pairs(entries) do count = count + 1 end
-    assert(count == 10, "sidebar entries: " .. count)
+    assert(count == 11, "sidebar entries: " .. count)
     assert(tabs.lootversions, "Versions under Settings")
     assert(tabs.summons == nil and tabs.buffs == nil and tabs.attendance == nil, "unbuilt tools should not be listed")
     assert(tabs.notes and tabs.raidcheck and tabs.loot and tabs.sr_import, "built tools have a tab")
@@ -2451,7 +2451,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 30, "not 30 pages: " .. count)
+    assert(count == 31, "not 31 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()
@@ -2530,7 +2530,7 @@ step("Arbiter Modern: every page opens", function()
             end
         end
     end
-    assert(count == 30, "not 30 pages: " .. count)
+    assert(count == 31, "not 31 pages: " .. count)
     local r, g, b = ART.Theme:Accent()
     assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
     ART.Main.Toggle("home")
@@ -2550,6 +2550,19 @@ step("switching theme asks for a reload with a secure button", function()
     end
     assert(reload, "no secure reload button")
     ART.db.settings.theme = "original"
+end)
+step("Gear planner: the page shows an imported list", function()
+    local ALC = _G.ALC
+    ALC.Settings:GetDB().char.bisLists = { { class = "WARRIOR", spec = "Protection", phase = 0, items = {
+        { slot = "NECK", itemID = 275736, priority = 1 }, { slot = "HEAD", itemID = 12640, priority = 1 } } } }
+    ART.Main.Show("bislists")
+    ART.Main.Refresh()
+    -- open every slot's editor, filled and empty
+    for _, fr in ipairs(allFrames) do
+        if fr.side and scripts[fr] and scripts[fr].OnClick then scripts[fr].OnClick(fr, "LeftButton") end
+    end
+    ALC.Settings:GetDB().char.bisLists = {}
+    ART.Main.Refresh()
 end)
 step("no addon errors recorded", function()
     assert(#ART.errors == 0, "recorded: " .. tostring(ART.errors[1] and ART.errors[1].msg))

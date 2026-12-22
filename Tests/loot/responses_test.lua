@@ -166,6 +166,13 @@ return function(check, H)
 	check("changing the answer updates the list and the council", Candidates:Get(ME).response == "BIS" and whispersTo() == "Kaelis Moo,Veyra Moo" and candidateEvents > before)
 	check("still one candidate", #Candidates:GetList() == 1)
 
+	check("without a list nothing is said", Candidates:Get(ME).bis == nil)
+	ALC.Settings:GetDB().char.bisLists = { { class = "ROGUE", spec = "Combat", phase = 0, items = { { slot = "HEAD", itemID = 200, priority = 1 } } } }
+	Responses:Send("UPGRADE")
+	check("an item on our BiS list is flagged on the candidate", Candidates:Get(ME).bis == "Combat")
+	ALC.Settings:GetDB().char.bisLists = {}
+	Responses:Send("BIS")
+
 	-- Answers from other players.
 	H.sent = {}
 	check("a raider's RESPONSE is accepted", Comm:Process(env("RESPONSE", Sessions:GetActiveSid(), nil, { response = "UPGRADE", gear = { "item:151" } }), "WHISPER", "Veyra Moo") == true)

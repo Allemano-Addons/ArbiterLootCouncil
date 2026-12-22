@@ -183,6 +183,13 @@ local function checkRank(c)
 	return true
 end
 
+-- Whether the player has the item on an imported BiS list (optional): the list's name, or "" for lists without it.
+local function checkBis(p)
+	if p.bis ~= nil and not isText(p.bis, 0, 48) then return fail("bad bis") end
+	if p.bisRank ~= nil and not isInt(p.bisRank, 1, 2) then return fail("bad bis rank") end
+	return true
+end
+
 local function checkCandidate(c, set)
 	if type(c) ~= "table" then return fail("bad candidate") end
 	local ok, reason = checkItemIndex(c)
@@ -197,6 +204,8 @@ local function checkCandidate(c, set)
 	ok, reason = checkRank(c)
 	if not ok then return fail(reason) end
 	if c.roll ~= nil and not isInt(c.roll, 1, 100) then return fail("bad roll") end
+	ok, reason = checkBis(c)
+	if not ok then return fail(reason) end
 	return checkGear(c.gear)
 end
 
@@ -262,6 +271,8 @@ specs.RESPONSE = {
 		if not isResponse(p.response) then return fail("bad response") end
 		ok, reason = checkNote(p)
 		if not ok then return fail(reason) end
+		ok, reason = checkBis(p)
+		if not ok then return fail(reason) end
 		return checkGear(p.gear)
 	end,
 }
@@ -280,7 +291,7 @@ function Protocol.batchEntry(p, a)
 	if type(who) ~= "table" then return nil end
 	return {
 		name = who[1], class = who[2], rank = who[3] or nil, rankIndex = who[4] or nil,
-		item = a[2], response = a[3], roll = a[4] or nil, gear = a[5] or {}, note = a[6] or nil,
+		item = a[2], response = a[3], roll = a[4] or nil, gear = a[5] or {}, note = a[6] or nil, bis = a[7] or nil, bisRank = a[8] or nil,
 	}
 end
 

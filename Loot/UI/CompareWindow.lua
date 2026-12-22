@@ -141,6 +141,10 @@ local function buildRows(a, b)
 	add(L["Roll"], number(a.roll, "a", rollBest), number(b.roll, "b", rollBest))
 	local voteBest = higher(a.votes or 0, b.votes or 0)
 	add(L["Votes"], number(a.votes or 0, "a", voteBest), number(b.votes or 0, "b", voteBest))
+	if a.bis or b.bis then
+		local function listed(x) if x.bis == nil then return "-" end if x.bis == "" then return L["not on list"] end return x.bis .. (x.bisRank == 2 and " (2nd)" or " (BiS)") end
+		add(L["BiS list"], one(listed(a)), one(listed(b)))
+	end
 	if (a.note and a.note ~= "") or (b.note and b.note ~= "") then
 		add(L["Note"], one(a.note and a.note ~= "" and ("\"" .. a.note .. "\"") or "-"), one(b.note and b.note ~= "" and ("\"" .. b.note .. "\"") or "-"))
 	end

@@ -40,7 +40,7 @@ end
 local function copyEntry(entry, item)
 	return {
 		item = item or entry.item, name = entry.name, class = entry.class, response = entry.response, gear = copyGear(entry.gear),
-		note = entry.note, rank = entry.rank, rankIndex = entry.rankIndex, roll = entry.roll,
+		note = entry.note, rank = entry.rank, rankIndex = entry.rankIndex, roll = entry.roll, bis = entry.bis, bisRank = entry.bisRank,
 	}
 end
 
@@ -98,7 +98,8 @@ local function upsert(item, entry)
 	if index then
 		local old = list[index]
 		if old.response == entry.response and old.class == entry.class and sameGear(old.gear, entry.gear)
-			and old.note == entry.note and old.rank == entry.rank and old.rankIndex == entry.rankIndex and old.roll == entry.roll then
+			and old.note == entry.note and old.rank == entry.rank and old.rankIndex == entry.rankIndex and old.roll == entry.roll
+			and old.bis == entry.bis and old.bisRank == entry.bisRank then
 			return false
 		end
 		list[index] = copyEntry(entry, item)
@@ -229,7 +230,7 @@ local function onResponse(_, sender, _, p)
 	end
 
 	local rank, rankIndex = ALC:GetGuildRank(unit)
-	local entry = { name = sender, class = class, response = p.response, gear = p.gear, note = p.note, rank = rank, rankIndex = rankIndex }
+	local entry = { name = sender, class = class, response = p.response, gear = p.gear, note = p.note, bis = p.bis, bisRank = p.bisRank, rank = rank, rankIndex = rankIndex }
 	-- The roll is made once, when the player first answers the item; a new answer keeps it.
 	local known = lists[p.item] and lists[p.item][findIndex(lists[p.item], sender) or 0]
 	entry.roll = known and known.roll or (session.rolls and pickRoll(p.item) or nil)

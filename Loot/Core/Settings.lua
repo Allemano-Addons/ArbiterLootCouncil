@@ -14,6 +14,9 @@ ALC.Settings = Settings
 local QUALITY_MIN, QUALITY_MAX = 2, 4 -- only green, blue and purple drop as loot
 
 local defaults = {
+	char = {
+		bisLists = {},        -- this character's imported BiS lists, owned by Planner
+	},
 	profile = {
 		council = {},         -- array of character names, set before raid
 		qualityThreshold = 4, -- epic

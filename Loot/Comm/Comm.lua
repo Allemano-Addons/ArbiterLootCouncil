@@ -651,7 +651,7 @@ flush = function()
 			end
 			-- Nobody needs to see what somebody who passed is wearing.
 			local gear = p.response ~= "PASS" and p.gear and #p.gear > 0 and p.gear or false
-			answers[#answers + 1] = { playerOf[key], p.item, p.response, p.roll or false, gear, p.note or false }
+			answers[#answers + 1] = { playerOf[key], p.item, p.response, p.roll or false, gear, p.note or false, p.bis or false, p.bisRank or false }
 			taken = true
 		end
 		if taken then

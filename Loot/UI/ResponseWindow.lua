@@ -178,6 +178,18 @@ function newRow(index)
 	end)
 	row.itemBox:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
+	-- A gold "BiS" tag across the bottom of the icon: the item is on the player's own BiS list (Gear planner).
+	row.bis = CreateFrame("Frame", nil, row.itemBox)
+	row.bis:SetPoint("BOTTOMLEFT", row.itemBox, "BOTTOMLEFT", -2, -3)
+	row.bis:SetPoint("BOTTOMRIGHT", row.itemBox, "BOTTOMRIGHT", 2, -3)
+	row.bis:SetHeight(12)
+	row.bis.bg = UI.NewFill(row.bis, 3)
+	UI.SetTextureColor(row.bis.bg, c.gold, 1)
+	row.bis.text = UI.NewText(row.bis, 9, c.bg, "CENTER")
+	row.bis.text:SetPoint("CENTER", 0, 0)
+	row.bis.text:SetText("BiS")
+	row.bis:Hide()
+
 	row.name = UI.NewText(row, 12, c.text)
 	row.name:SetPoint("TOPLEFT", row.itemBox, "TOPRIGHT", 8, 0)
 	row.name:SetWidth(NAME_W)
@@ -398,7 +410,21 @@ local function renderRow(row, index, item)
 	row.name:SetText((mark and ("|cffE6A93C" .. mark .. "|r  ") or "") .. (display.name or L["Loading..."]))
 	local autoWhy = ALC.Responses:GetAutoPassed(index)
 	-- Auto-passed: "Auto-passed: plate" instead of the item type, which would not fit beside it
-	row.sub:SetText(autoWhy and string.format(L["Auto-passed: %s"], autoWhy) or display.subtitle)
+	local subtitle = autoWhy and string.format(L["Auto-passed: %s"], autoWhy) or display.subtitle
+	local _, listRank = ALC.Planner:ListsWith(item.itemID)
+	local onList = listRank ~= nil
+	-- gold for BiS, silver for a 2nd choice
+	local listColor = listRank == 2 and { 0.75, 0.79, 0.86 } or c.gold
+	if onList and not autoWhy then
+		subtitle = listRank == 2 and ("|cffbfc9db" .. L["YOUR 2ND CHOICE"] .. "|r") or ("|cffffd100" .. L["ON YOUR BIS LIST"] .. "|r")
+	end
+	row.sub:SetText(subtitle)
+	row.bis:SetShown(onList)
+	if onList then
+		row.iconBorder:SetColor(listColor)
+		row.bis.text:SetText(listRank == 2 and "2nd" or "BiS")
+		UI.SetTextureColor(row.bis.bg, listColor, 1)
+	end
 
 	local mine = ALC.Responses:GetMyResponse(index)
 	local awarded = item.winner ~= nil
@@ -420,6 +446,10 @@ local function renderRow(row, index, item)
 		row.answerBar:SetColorTexture(tint[1], tint[2], tint[3], 1)
 		row.answerBar:Show()
 		row.border:SetColor(tint, 0.65)
+	elseif onList and not awarded then
+		row.answerBar:SetColorTexture(listColor[1], listColor[2], listColor[3], 1)
+		row.answerBar:Show()
+		row.border:SetColor(listColor, 0.9)
 	else
 		row.answerBar:Hide()
 		row.border:SetColor(c.border)
@@ -436,6 +466,9 @@ local function renderRow(row, index, item)
 		-- the panel colour with a little of the answer mixed in (a plain tint would let the window show through)
 		local mix = 0.14
 		row.bg:SetColorTexture(c.panel[1] * (1 - mix) + tint[1] * mix, c.panel[2] * (1 - mix) + tint[2] * mix, c.panel[3] * (1 - mix) + tint[3] * mix, 1)
+	elseif onList then
+		local mix = 0.16
+		row.bg:SetColorTexture(c.panel[1] * (1 - mix) + listColor[1] * mix, c.panel[2] * (1 - mix) + listColor[2] * mix, c.panel[3] * (1 - mix) + listColor[3] * mix, 1)
 	else
 		UI.SetTextureColor(row.bg, c.panel)
 	end

@@ -2,7 +2,7 @@
 
 **Loot council, soft reserve and raid tools in one window, for WoW Forever.** Arbiter is the new name of **Arbiter Loot Council**, with **Arbiter Soft Reserve** and **Allemano Raid Tools** built in.
 
-> **Beta (0.9.16-beta).** Everybody in the raid who should answer or vote needs Arbiter (or Arbiter Loot Council 0.8.1). `/alc versions` shows who has what.
+> **Beta (0.9.17-beta).** Everybody in the raid who should answer or vote needs Arbiter (or Arbiter Loot Council 0.8.1). `/alc versions` shows who has what.
 
 ## Moving over
 
@@ -21,6 +21,10 @@ When you become the master looter, Arbiter asks whether you use **Loot Council**
 6. Everything is in the history, which can be searched, exported and synced to the council.
 
 Also: undo, pause, answer timer, auto-pass, sharing settings with another loot master, and recovery after a reload.
+
+## Gear planner
+
+Import your BiS list from a gear planner export (`OXM:`), or build one slot by slot from a list of blue and better items, with a second choice beside each. It is shown as a character frame with a check on what you have. In a loot session your response window marks those items, and the council sees **BIS** or **2ND** beside your answer. `/art bis`
 
 ## Soft reserve
 

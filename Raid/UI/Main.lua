@@ -23,6 +23,7 @@ Main.NAV = {
             { "history", "Award history" }, { "trades", "Trade queue" } } },
         { id = "softreserve", label = "Soft Reserve", tabs = { { "sr_session", "Session" }, { "sr_results", "Results" },
             { "sr_import", "Import list" }, { "sr_settings", "Settings" } } },
+        { id = "gearplanner", label = "Gear planner", tabs = { { "bislists", "My BiS lists" } } },
     } },
     { "Raid tools", {
         { id = "planning", label = "Planning", tabs = { { "notes", "Notes" }, { "visualnote", "Visual note" }, { "reminders", "Reminders" } } },
@@ -44,7 +45,7 @@ Main.NAV = {
 
 -- The small picture in front of each sidebar entry (Media\Nav, from the Allemano icon set).
 local NAV_ICONS = {
-    home = "overview", lootcouncil = "loot", softreserve = "award", planning = "note", preparation = "alchemy",
+    home = "overview", gearplanner = "bank", lootcouncil = "loot", softreserve = "award", planning = "note", preparation = "alchemy",
     groups = "council", encounter = "cooldown", lootsettings = "reagents", addonsettings = "settings", versions = "update",
 }
 local NAV_ICON_PATH = "Interface\\AddOns\\Arbiter\\Media\\Nav\\"

@@ -219,6 +219,7 @@ function Responses:Send(id, item, auto)
 	if session.timeUp then return false, L["The time to answer is up."] end
 	local payload = { item = item, response = id, gear = ALC.Gear:GetEquipped(target.itemString) }
 	payload.note = myNotes[item]
+	payload.bis, payload.bisRank = ALC.Planner:Flag(target.itemID) -- the council sees whether it is on our BiS list
 	local sent = ALC.Comm:SendWhisper(session.lm, "RESPONSE", session.sid, payload)
 	if not sent then return false, L["Could not send your response. See /alc debug log."] end
 	Debug:Log("Responses", "item %d: sent %s to %s", item, id, session.lm)
