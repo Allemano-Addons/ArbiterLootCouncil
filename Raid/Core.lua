@@ -107,10 +107,21 @@ local DEFAULT_SETTINGS = {
     noteTextSize = 0,      -- text size of the note itself (0 = the same as the rest)
     summonGlow = true,     -- "123" in the group chat lights up that player's raid frame (SummonGlow.lua)
     summonSeconds = 30,    -- for how long
+    summonWords = "123",   -- the code words that light up a raid frame, comma separated
+    innervateWords = "inner, innervate, IV",
+    bopWords = "BoP",
+    summonSound = "off",        -- the sound of each request (SummonGlow.SOUNDS)
+    innervateAlert = "voice_innervate",
+    bopAlert = "voice_bop",
+    hearAllCalls = false,       -- the Innervate and BoP sounds also on other classes (raid leader, testing)
+    requestSeconds = 15,   -- how long an Innervate or BoP request glows
+    summonAnnounce = true, -- say in the group chat that you got a summon
     autoLog = true,        -- start the combat log in raid instances (CombatLog.lua)
     logDungeons = false,   -- ... and in 5-man dungeons
     advancedLogging = true, -- switch on advanced combat logging with it (Warcraft Logs)
     logAnnounce = true,    -- say in chat when the log starts or stops
+    consumeCheck = true,   -- snapshot consumes at each boss pull (ConsumeLog.lua)
+    consumeReportMode = "missing", -- the consume report: "missing" or "full"
     vnAcceptEveryone = false, -- visual notes from anyone in the group (default: leader and assistants)
     vnAutoShow = true,     -- open the viewer when a visual note arrives
 }

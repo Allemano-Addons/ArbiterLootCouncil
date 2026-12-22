@@ -183,6 +183,7 @@ end
 function Timers.Pull(seconds)
     if not Timers.CanLead() then return refuse() end
     seconds = floor(tonumber(seconds) or Timers.Length("pull"))
+    if ART.ConsumeLog and seconds > 0 then ART:Call("consume snapshot", ART.ConsumeLog.TakePrepull) end
     if ART.Compat.DoCountdown(seconds) then
         Timers.native = true
         return

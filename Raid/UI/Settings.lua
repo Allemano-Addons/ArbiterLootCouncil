@@ -274,6 +274,10 @@ Main.RegisterPage("combatlog", function(page)
     p:Toggle("Advanced combat logging", "Switched on with the log; Warcraft Logs needs it.", "advancedLogging")
     p:Toggle("Say it in chat", "A line in your chat when the log starts or stops.", "logAnnounce")
 
+    p:Heading("Consume checker")
+    p:Toggle("Check consumes on pulls", "Notes flasks, elixirs and food at every boss pull. The game hides buffs in the fight, so "
+        .. "start a pull countdown or a ready check first. Off: nothing is scanned.", "consumeCheck")
+
     p:Heading("Now")
     local state = W.Button(page, "Start", nil, function() ART.CombatLog.Toggle() end, 26)
     p:Row("Combat log", "The file is written to World of Warcraft\\_forever_\\Logs.", state)
@@ -288,21 +292,78 @@ Main.RegisterPage("combatlog", function(page)
     return function() p:Refresh() end
 end)
 
-Main.RegisterPage("advanced", function(outer)
+-- Raid announcements: the calls people make in chat (Innervate, BoP, summon) and what Arbiter does with them.
+Main.RegisterPage("announce", function(outer)
     local page, setHeight = W.ScrollBody(outer, ROW)
     local p = newPage(page, WIDE_X)
 
-    p:Heading("Raid chat")
-    p:Toggle("Announce breaks", "Posts \"Break 10 min, back at 21:14\" for raiders without ART.", "announceBreak")
+    -- A box for the code words of one request; saved when it is left.
+    local function words(label, help, key)
+        local box = W.EditBox(page, "off", 26)
+        box:SetWidth(200)
+        local function save()
+            if box:GetText() ~= (ART.db.settings[key] or "") then ART:SetSetting(key, box:GetText()) end
+        end
+        box:SetScript("OnEnterPressed", function(self) save() self:ClearFocus() end)
+        box:HookScript("OnEditFocusLost", save)
+        box.refresh = function() box:SetText(ART.db.settings[key] or "") end
+        p:Row(label, help, box, 6, WIDE_X - 160)
+    end
+
+    -- The sound of one request; choosing it plays it.
+    local function sound(label, key)
+        local holder = CreateFrame("Frame", nil, page)
+        holder:SetSize(280, 26)
+        local drop = W.Dropdown(holder, 200, function() return ART.SummonGlow.SOUNDS end, function(v)
+            ART:SetSetting(key, v)
+            ART.SummonGlow.PlaySound(v)
+        end)
+        drop:SetPoint("LEFT")
+        local play = W.Button(holder, "Play", nil, function()
+            local value = ART.db.settings[key]
+            if value == "off" then ART:Print(label .. " is off: pick a sound first.") return end
+            ART.SummonGlow.PlaySound(value)
+        end, 26)
+        play:SetPoint("LEFT", drop, "RIGHT", 8, 0)
+        holder.refresh = function() drop:Set(ART.db.settings[key]) end
+        p:Row(label, nil, holder, 4, WIDE_X - 160)
+    end
+
+    p:Heading("Raid frame glow")
+    p:Toggle("Hear all calls", "Off: the Innervate sound is for druids and the BoP sound for paladins. Turn on as raid leader or to test.", "hearAllCalls")
+    words("Innervate words", "Written alone in party or raid chat: a blue glow on their frame. Comma separated, empty is off.", "innervateWords")
+    sound("Innervate sound", "innervateAlert")
+    words("BoP words", "The same, in pink.", "bopWords")
+    sound("BoP sound", "bopAlert")
+    local requestTime = W.Slider(page, 5, 60, 5, 200, function(v) return v .. " s" end,
+        function(v) ART:SetSetting("requestSeconds", v) end)
+    requestTime.refresh = function() requestTime:Set(ART.db.settings.requestSeconds or 15) end
+    p:Row("Innervate and BoP last", nil, requestTime, 8)
 
     p:Heading("Summons")
-    p:Toggle("Glow on 123", "Somebody writes 123 in the party or raid chat: their raid frame glows, so you see who to summon.", "summonGlow")
+    p:Toggle("Glow on summon words", "Their raid frame glows yellow, so you see who to summon.", "summonGlow")
+    words("Summon words", "Comma separated.", "summonWords")
+    sound("Summon sound", "summonSound")
     local glowTime = W.Slider(page, 10, 120, 5, 200, function(v) return v .. " s" end,
         function(v) ART:SetSetting("summonSeconds", v) end)
     glowTime.refresh = function() glowTime:Set(ART.db.settings.summonSeconds or 30) end
     p:Row("Glow lasts", "It also stops when the player is being summoned.", glowTime, 8)
     local glowTest = W.Button(page, "Test", nil, function() ART.SummonGlow.Request(ART.Compat.PlayerName()) end, 26)
     p:Row("Try it", "Lights up your own raid frame.", glowTest)
+    p:Toggle("Say when I get a summon", "Writes \"Name received a summon.\" in the party or raid chat.", "summonAnnounce")
+
+    return function()
+        p:Refresh()
+        setHeight(p.y + 16)
+    end
+end)
+
+Main.RegisterPage("advanced", function(outer)
+    local page, setHeight = W.ScrollBody(outer, ROW)
+    local p = newPage(page, WIDE_X)
+
+    p:Heading("Raid chat")
+    p:Toggle("Announce breaks", "Posts \"Break 10 min, back at 21:14\" for raiders without ART.", "announceBreak")
 
     p:Heading("Notes")
     p:Toggle("Open on new note", "Shows the note window when the raid leader sends a note.", "noteAutoShow")

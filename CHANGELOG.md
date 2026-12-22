@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.18-beta
+**Everybody should update: the glow, the sounds and the summon line only work for players who have this version.**
+- **Innervate and BoP calls.** Write `inner`, `innervate`, `IV` or `BoP` alone in party or raid chat (easy as a macro): your raid frame glows blue or pink, and a voice calls it out. Druids hear Innervate, paladins hear BoP. **Hear all calls** lets the raid leader hear both.
+- **Raid announcements**, a new page under Raid tools: change the code words and sounds, or switch them off.
+- **Summons.** When you are offered a summon, Arbiter says so in the party or raid chat.
+- **Consume checker.** A new **Consumes** page (or `/art consumes`): who had flask or elixirs, food, weapon oil or stone and the other consumables, per raid night or per boss pull, with icons. **Report** posts it to chat or gives a text for Discord.
+- The game hides buffs during the fight, so **start a pull countdown or a ready check before the pull**. Weapon oil is only known for players with Arbiter.
+- **Gear planner:** your character wears the items on the list that counts.
+- The game may hide chat during boss fights: then a call cannot light up a frame.
+
 ## 0.9.17-beta
 **Everybody should update: the council only sees your list if you and the loot master have this version.**
 - **Gear planner.** A new page under Loot (or `/art bis`) that shows your BiS list as a character frame, with a green check on what you have. Turn your character by dragging it.

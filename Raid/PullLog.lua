@@ -49,6 +49,12 @@ function PullLog.BossPercent()
     end
 end
 
+-- Other modules add to a pull (ConsumeLog.lua): start(current), ended(current, entry).
+-- The end hook runs before the change listeners, so what it adds to the entry is seen.
+local startHooks, endHooks = {}, {}
+function PullLog.OnPullStart(fn) startHooks[#startHooks + 1] = fn end
+function PullLog.OnPullEnd(fn) endHooks[#endHooks + 1] = fn end
+
 local current -- the pull in progress: { encounterID, name, difficulty, size, startTime, start, pct }
 local ticker
 
@@ -69,6 +75,7 @@ ART:RegisterEvent("ENCOUNTER_START", function(_, encounterID, name, difficultyID
     }
     sample()
     if not ticker then ticker = C_Timer.NewTicker(1, function() ART:Call("pull log", sample) end) end
+    for _, fn in ipairs(startHooks) do ART:Call("pull start", fn, current) end
     changed()
 end)
 
@@ -98,6 +105,7 @@ ART:RegisterEvent("ENCOUNTER_END", function(_, encounterID, name, difficultyID, 
     local list = db()
     list[#list + 1] = entry
     while #list > MAX_PULLS do tremove(list, 1) end
+    for _, fn in ipairs(endHooks) do ART:Call("pull end", fn, pull, entry) end
     changed()
     local result = kill and "Kill" or ("Wipe" .. (entry.pct and (" at %.1f%%"):format(entry.pct) or ""))
     ART:Print(("%s #%d: %s after %s."):format(entry.boss, PullLog.PullNumber(entry), result, PullLog.FormatTime(entry.duration)))

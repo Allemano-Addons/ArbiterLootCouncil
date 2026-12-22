@@ -2,7 +2,7 @@
 
 **Loot council, soft reserve and raid tools in one window, for WoW Forever.** Arbiter is the new name of **Arbiter Loot Council**, with **Arbiter Soft Reserve** and **Allemano Raid Tools** built in.
 
-> **Beta (0.9.17-beta).** Everybody in the raid who should answer or vote needs Arbiter (or Arbiter Loot Council 0.8.1). `/alc versions` shows who has what.
+> **Beta (0.9.18-beta).** Everybody in the raid who should answer or vote needs Arbiter (or Arbiter Loot Council 0.8.1). `/alc versions` shows who has what.
 
 ## Moving over
 
@@ -21,6 +21,12 @@ When you become the master looter, Arbiter asks whether you use **Loot Council**
 6. Everything is in the history, which can be searched, exported and synced to the council.
 
 Also: undo, pause, answer timer, auto-pass, sharing settings with another loot master, and recovery after a reload.
+
+## Raid announcements
+Write `IV` or `BoP` in raid chat and your raid frame glows with a voice call for druids and paladins; `123` asks for a summon. Words and sounds can be changed or switched off.
+
+## Consume checker
+See who had flask, elixirs, food and weapon oil at each boss pull, and report it to chat or Discord. Start a pull countdown or a ready check before the pull: the game hides buffs during the fight.
 
 ## Gear planner
 

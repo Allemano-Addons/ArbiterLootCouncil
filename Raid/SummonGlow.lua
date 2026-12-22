@@ -1,6 +1,7 @@
--- Summon glow: when somebody in the group writes "123" in the party or raid chat (the raid's way of asking
--- for a summon), their frame in the raid frames glows for a while, so the warlock or whoever summons sees
--- who to pick without reading the chat.
+-- Raid frame glow: when somebody in the group writes a code word in the party or raid chat ("123" for a
+-- summon, "IV" for Innervate, "BoP"), their frame in the raid frames glows for a while in that request's
+-- colour, so whoever can help sees who to pick without reading the chat. Every player chooses their own
+-- words (the Raid announcements page); an empty list switches a request off.
 --
 -- The frame is found among all frames by the unit it shows, so it works with the game's own raid frames and
 -- with other addons' (EllesmereUI, Cell, Grid2...) without knowing their names. Nothing is sent: only the
@@ -12,7 +13,58 @@ ART.SummonGlow = Glow
 
 local EVENTS = { "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
     "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER" }
-local COLOR = { 1, 0.82, 0.15 }
+local function settings() return ART.db and ART.db.settings or {} end
+
+-- words = the setting with the code words, seconds = the setting with how long it glows.
+local KINDS = {
+    { id = "summon", words = "summonWords", seconds = "summonSeconds", sound = "summonSound", color = { 1, 0.82, 0.15 }, asks = "a summon" },
+    { id = "innervate", words = "innervateWords", seconds = "requestSeconds", sound = "innervateAlert", class = "DRUID", color = { 0.25, 0.65, 1 }, asks = "Innervate" },
+    { id = "bop", words = "bopWords", seconds = "requestSeconds", sound = "bopAlert", class = "PALADIN", color = { 1, 0.45, 0.75 }, asks = "Blessing of Protection" },
+}
+local BY_ID = {}
+for _, k in ipairs(KINDS) do BY_ID[k.id] = k end
+Glow.KINDS = KINDS
+
+-- Our two voice calls (Media\Sounds) and some of the game's own sounds: the sound kit by name, its number
+-- as a fallback.
+local SOUNDS = {
+    { value = "off", label = "Off" },
+    { value = "voice_innervate", label = "Voice: Innervate", file = "Innervate-Jessica.ogg" },
+    { value = "voice_bop", label = "Voice: BoP", file = "BoP-Jessica.ogg" },
+    { value = "raidwarning", label = "Raid warning", kit = "RAID_WARNING", id = 8959 },
+    { value = "readycheck", label = "Ready check", kit = "READY_CHECK", id = 8960 },
+    { value = "alarm", label = "Alarm clock", kit = "ALARM_CLOCK_WARNING_3", id = 12889 },
+    { value = "ping", label = "Map ping", kit = "MAP_PING", id = 3175 },
+    { value = "whisper", label = "Whisper", kit = "TELL_MESSAGE", id = 3081 },
+    { value = "auction", label = "Auction bell", kit = "AUCTION_WINDOW_OPEN", id = 5274 },
+}
+Glow.SOUNDS = SOUNDS
+
+-- Played on the Master channel, so it is heard with the sound effects turned low.
+local toldSilent
+function Glow.PlaySound(value)
+    for _, s in ipairs(SOUNDS) do
+        if s.value == value and s.file and PlaySoundFile then
+            local ok, played = pcall(PlaySoundFile, "Interface\\AddOns\\" .. ART.name .. "\\Media\\Sounds\\" .. s.file, "Master")
+            if (not ok or not played) and not toldSilent then
+                toldSilent = true
+                ART:Print("The game did not play the sound file. A new file needs a restart of the game.")
+            end
+        end
+        if s.value == value and s.id and PlaySound then
+            pcall(PlaySound, SOUNDKIT and SOUNDKIT[s.kit] or s.id, "Master")
+        end
+    end
+end
+
+local lastSound = {} -- [kind] = when: several people asking at once make one sound
+local function soundFor(k)
+    -- Only those who can answer hear it, unless they asked to hear every call.
+    if k.class and not settings().hearAllCalls and select(2, UnitClass("player")) ~= k.class then return end
+    if lastSound[k.id] and GetTime() - lastSound[k.id] < 2 then return end
+    lastSound[k.id] = GetTime()
+    Glow.PlaySound(settings()[k.sound])
+end
 local EDGE = 2          -- the thickness of each of the two rings
 local MIN_W, MIN_H = 20, 10 -- smaller things that show a unit (buff icons, click boxes) are not the frame
 
@@ -20,7 +72,6 @@ local active = {}       -- [name key] = { name, unit, expires, glows }
 local pool = {}
 local ticker
 
-local function settings() return ART.db and ART.db.settings or {} end
 
 -- A unit token a group frame shows. Other kinds (target, nameplate, pet) are not group frames, and neither is
 -- the player frame ("player"): it is your own unit frame, not a place in the raid frames. The test command
@@ -83,10 +134,9 @@ end
 -- The glow: two rings, the inner one solid and the outer one soft, that pulse.
 --------------------------------------------------------------------------------
 local function ring(g, inset, alpha)
-    local r, gr, b = COLOR[1], COLOR[2], COLOR[3]
     local function edge(a, c, w, h)
         local t = g:CreateTexture(nil, "OVERLAY")
-        t:SetColorTexture(r, gr, b, alpha)
+        g.edges[#g.edges + 1] = { t, alpha }
         t:SetPoint(a, g, a, a:find("RIGHT") and -inset or inset, a:find("BOTTOM") and inset or -inset)
         t:SetPoint(c, g, c, c:find("RIGHT") and -inset or inset, c:find("BOTTOM") and inset or -inset)
         if w then t:SetWidth(w) end
@@ -101,6 +151,7 @@ end
 local function newGlow()
     local g = CreateFrame("Frame", nil, UIParent)
     g.arbiterGlow = true
+    g.edges = {}
     g:EnableMouse(false)
     ring(g, 0, 0.4)
     ring(g, EDGE, 1)
@@ -109,6 +160,11 @@ local function newGlow()
     end)
     g:Hide()
     return g
+end
+
+local function paint(g, color)
+    for _, e in ipairs(g.edges) do e[1]:SetColorTexture(color[1], color[2], color[3], e[2]) end
+    g.color = color
 end
 
 local function attach(g, target)
@@ -137,6 +193,7 @@ local function show(entry)
     for _, f in ipairs(Glow.FindFrames(entry.unit, entry.test)) do
         local g = table.remove(pool) or newGlow()
         attach(g, f)
+        paint(g, BY_ID[entry.kind].color)
         entry.glows[#entry.glows + 1] = g
     end
     return #entry.glows
@@ -175,7 +232,7 @@ local function tick()
     for _, key in ipairs(keys) do
         local entry = active[key]
         local unit = ART.Compat.UnitForName(entry.name)
-        if now >= entry.expires or not unit or summoned(unit) then
+        if now >= entry.expires or not unit or (entry.kind == "summon" and summoned(unit)) then
             drop(key)
         elseif unit ~= entry.unit then
             entry.unit = unit
@@ -192,32 +249,78 @@ end
 
 function Glow.Active() return active end
 
--- Somebody asked for a summon. Returns true when we know who they are.
-function Glow.Request(name, test)
+-- Somebody asked for something (kind: "summon" by default). Returns true when we know who they are. A new
+-- request from the same player takes over from the one before.
+function Glow.Request(name, test, kind)
+    local k = BY_ID[kind or "summon"]
+    if not k then return false end
     local unit = ART.Compat.UnitForName(name)
     if not unit then return false end
     local key = ART.Compat.NameKey(name)
     local entry = active[key] or { name = name, glows = {} }
-    entry.unit = unit
+    entry.unit, entry.kind, entry.word = unit, k.id, nil
     entry.test = test or nil
-    entry.expires = GetTime() + (settings().summonSeconds or 30)
+    entry.expires = GetTime() + (settings()[k.seconds] or 30)
     active[key] = entry
+    soundFor(k)
     if show(entry) == 0 then
-        ART:Print(("%s asks for a summon (123)."):format((name:gsub("%-.*$", ""))))
+        ART:Print(("%s asks for %s."):format((name:gsub("%-.*$", "")), k.asks))
     end
     ticker = ticker or C_Timer.NewTicker(0.5, function() ART:Call("summon glow", tick) end)
     return true
 end
 
-local function onChat(_, text, sender)
-    if not settings().summonGlow then return end
-    if issecretvalue and (issecretvalue(text) or issecretvalue(sender)) then return end
-    if type(text) ~= "string" or type(sender) ~= "string" then return end
-    if strtrim(text) ~= "123" then return end
-    Glow.Request(sender)
+-- The request a chat message asks for: the whole message must be one of its words (any case, a "!" or
+-- "." after it does not matter).
+function Glow.KindFor(text)
+    local said = strlower(strtrim((strtrim(text):gsub("[!%.]+$", ""))))
+    if said == "" then return nil end
+    for _, k in ipairs(KINDS) do
+        if k.id ~= "summon" or settings().summonGlow then
+            for word in (settings()[k.words] or ""):gmatch("[^,]+") do
+                if strlower(strtrim(word)) == said then return k.id end
+            end
+        end
+    end
 end
+
+-- The game can hide what is written during a fight: then no code word can be seen. Said once, after the
+-- fight, so it is known why nothing glowed.
+local hidden, toldHidden
+
+local function onChat(_, text, sender)
+    if issecretvalue and (issecretvalue(text) or issecretvalue(sender)) then
+        hidden = true
+        return
+    end
+    if type(text) ~= "string" or type(sender) ~= "string" then return end
+    local kind = Glow.KindFor(text)
+    if kind then Glow.Request(sender, nil, kind) end
+end
+
+ART:RegisterEvent("PLAYER_REGEN_ENABLED", function()
+    if hidden and not toldHidden then
+        toldHidden = true
+        ART:Print("The game hid chat messages during the fight: code words written then cannot light up a frame.")
+    end
+end)
 
 for _, event in ipairs(EVENTS) do ART:RegisterEvent(event, onChat) end
 
 -- A test on your own frame.
-ART:AddSlashCommand("summonglow", function() Glow.Request(ART.Compat.PlayerName(), true) end, "light up your own frame, to see the summon glow")
+ART:AddSlashCommand("summonglow", function(arg)
+    arg = strlower(strtrim(arg or ""))
+    Glow.Request(ART.Compat.PlayerName(), true, BY_ID[arg] and arg or "summon")
+end, "light up your own frame, to see the glow (/art summonglow innervate or bop)")
+
+-- "Allemano Bull received a summon." in the group chat, when a summon is offered to you. Not during a
+-- fight, where the game refuses chat from addons; once per summon.
+local lastAnnounce
+ART:RegisterEvent("CONFIRM_SUMMON", function()
+    if not settings().summonAnnounce or not IsInGroup() or InCombatLockdown() then return end
+    if lastAnnounce and GetTime() - lastAnnounce < 30 then return end
+    local channel = ART.Compat.GroupChatChannel()
+    if not channel then return end
+    lastAnnounce = GetTime()
+    ART.Compat.SendChat(ART.Compat.PlayerName() .. " received a summon.", channel)
+end)

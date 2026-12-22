@@ -60,6 +60,13 @@ GetTime = function() return now end
 local timers = {}
 C_Timer = {
     After = function(s, fn) timers[#timers + 1] = { at = now + s, fn = fn } end,
+    NewTimer = function(s, fn)
+        local t = { at = now + s }
+        t.fn = function() if not t.cancelled then fn() end end
+        t.Cancel = function() t.cancelled = true end
+        timers[#timers + 1] = t
+        return t
+    end,
     NewTicker = function(s, fn)
         local t = { every = s, fn = fn, at = now + s }
         t.Cancel = function() t.cancelled = true end
@@ -491,7 +498,7 @@ step("sidebar: a short menu, the pages as tabs, tools not built left out", funct
     end
     local count = 0
     for _ in pairs(entries) do count = count + 1 end
-    assert(count == 11, "sidebar entries: " .. count)
+    assert(count == 13, "sidebar entries: " .. count)
     assert(tabs.lootversions, "Versions under Settings")
     assert(tabs.summons == nil and tabs.buffs == nil and tabs.attendance == nil, "unbuilt tools should not be listed")
     assert(tabs.notes and tabs.raidcheck and tabs.loot and tabs.sr_import, "built tools have a tab")
@@ -516,6 +523,22 @@ step("every page opens", function()
     scripts[entries.encounter].OnClick(entries.encounter)
     assert(ART.db.window.page == "pulllog", "last tab not remembered: " .. ART.db.window.page)
     ART.Main.Show("home")
+end)
+step("summon: said in the group chat once, not in combat, not when switched off", function()
+    local before = #chatLines
+    fire("CONFIRM_SUMMON")
+    fire("CONFIRM_SUMMON")
+    assert(#chatLines == before + 1, "lines: " .. (#chatLines - before))
+    assert(chatLines[#chatLines].msg == "Allemano Moo received a summon." and chatLines[#chatLines].channel == "RAID", chatLines[#chatLines].msg)
+    advance(60)
+    local realCombat = InCombatLockdown
+    InCombatLockdown = function() return true end
+    fire("CONFIRM_SUMMON")
+    InCombatLockdown = realCombat
+    ART:SetSetting("summonAnnounce", false)
+    fire("CONFIRM_SUMMON")
+    ART:SetSetting("summonAnnounce", true)
+    assert(#chatLines == before + 1, "said although it should not")
 end)
 step("summon glow: 123 in the group chat lights up the frame", function()
     local Glow = ART.SummonGlow
@@ -561,6 +584,49 @@ step("summon glow: 123 in the group chat lights up the frame", function()
     fire("CHAT_MSG_RAID", "123", SECRET)
     fire("CHAT_MSG_RAID", SECRET, "Nobody Here-Realm")
     assert(Glow.Active()["nobody here"] == nil, "hidden values are ignored")
+
+    -- Code words: the whole message, any case; each request has its colour and its own time.
+    assert(Glow.KindFor("iv") == "innervate" and Glow.KindFor(" Innervate! ") == "innervate" and Glow.KindFor("INNER") == "innervate", "innervate words")
+    assert(Glow.KindFor("bop") == "bop" and Glow.KindFor("123") == "summon", "bop and summon")
+    assert(not Glow.KindFor("give me iv") and not Glow.KindFor("five") and not Glow.KindFor(""), "only the word alone")
+    fire("CHAT_MSG_RAID", "IV", "Kogosh Boll-Realm")
+    local asked = Glow.Active()["kogosh boll"]
+    assert(asked.kind == "innervate" and asked.glows[1].color[3] == 1, "blue")
+    C_IncomingSummon = { IncomingSummonStatus = function() return 1 end }
+    advance(1)
+    assert(Glow.Active()["kogosh boll"], "a summon does not end an Innervate request")
+    C_IncomingSummon = nil
+    advance(15)
+    assert(not Glow.Active()["kogosh boll"], "gone after its own time")
+    ART.db.settings.bopWords = ""
+    assert(not Glow.KindFor("bop"), "no words is off")
+    ART.db.settings.bopWords = "BoP"
+    fire("CHAT_MSG_RAID", "123", "Kogosh Boll-Realm")
+    entry = Glow.Active()["kogosh boll"]
+
+    -- Sounds: one per request kind, not repeated within two seconds, off is silent.
+    local played = {}
+    PlaySound = function(id) played[#played + 1] = id end
+    PlaySoundFile = function(path) played[#played + 1] = path:match("[^\\]+$") return true end
+    advance(5)
+    fire("CHAT_MSG_RAID", "iv", "Whissel Ljud-Realm")
+    fire("CHAT_MSG_RAID", "iv", "Nobody Here-Realm")
+    fire("CHAT_MSG_RAID", "bop", "Whissel Ljud-Realm")
+    assert(#played == 1 and played[1] == "Innervate-Jessica.ogg", "a druid hears Innervate, not BoP: " .. #played)
+    ART.db.settings.hearAllCalls = true
+    advance(5)
+    fire("CHAT_MSG_RAID", "bop", "Whissel Ljud-Realm")
+    assert(#played == 2 and played[2] == "BoP-Jessica.ogg", "hear all calls: " .. #played)
+    advance(5)
+    ART.db.settings.innervateAlert = "off"
+    fire("CHAT_MSG_RAID", "iv", "Whissel Ljud-Realm")
+    assert(#played == 2, "off is silent")
+    ART.db.settings.innervateAlert = "voice_innervate"
+    ART.db.settings.hearAllCalls = false
+    PlaySound, PlaySoundFile = nil, nil
+    advance(20)
+    fire("CHAT_MSG_RAID", "123", "Kogosh Boll-Realm")
+    entry = Glow.Active()["kogosh boll"]
 
     -- The frames are rearranged: the glow follows the person.
     frameA.unit, frameB.unit = "raid3", "raid2"
@@ -1800,6 +1866,227 @@ step("pull log: nights end at 06:00, page, home, delete", function()
 end)
 
 -- ---------------------------------------------------------------------------
+-- Consume log
+-- ---------------------------------------------------------------------------
+
+local ConsumeLog, RC = ART.ConsumeLog, ART.RaidCheck
+local function buffs(...)
+    local out = {}
+    for i, b in ipairs({ ... }) do out[i] = { name = b[1], spellId = b[2], icon = 1, expirationTime = 9000 } end
+    return out
+end
+local realSecrets = C_Secrets
+local locked = false
+local function lastPull() return ART.db.pulls[#ART.db.pulls] end
+local function pullFor(seconds)
+    fire("ENCOUNTER_START", 1084, "Onyxia", 9, 40)
+    advance(seconds)
+    fire("ENCOUNTER_END", 1084, "Onyxia", 9, 40, 0)
+    return lastPull()
+end
+local function consumeSetup()
+    wipe(ART.db.pulls)
+    RC.ResetCategories()
+    C_Secrets = { ShouldAurasBeSecret = function() return locked end }
+    auraOverride.raid1 = buffs({ "Supreme Power", 17628 }, { "Well Fed", 24799 }, { "Dragonbreath Chili", 15852 })
+    auraOverride.raid2 = buffs({ "Flask of the Titans", 99001 })
+    auraOverride.raid3 = buffs({ "Elixir of the Mongoose", 17538 }, { "Elixir of Giants", 11405 })
+    auraOverride.raid4 = buffs()
+    invisible.raid4 = true
+end
+
+step("consume log: snapshot after 1.5 s matches RaidCheck categories", function()
+    consumeSetup()
+    fire("ENCOUNTER_START", 1084, "Onyxia", 9, 40)
+    advance(1)
+    -- buffs gained before the snapshot count, so nothing has been read yet
+    auraOverride.raid2 = buffs({ "Flask of the Titans", 99001 }, { "Well Fed", 24799 })
+    advance(30)
+    fire("ENCOUNTER_END", 1084, "Onyxia", 9, 40, 0)
+    local c = lastPull().consumes
+    local a, k, w, n = c["Allemano Moo"], c["Kogosh Boll"], c["Whissel Ljud"], c["Nobody Here"]
+    assert(a.flask and a.food and a.chili and not a.elixir, "flask by id, food, chili")
+    assert(k.flask and k.food, "flask by name, read at 1.5 s")
+    assert(w.elixir == 2 and not w.flask and not w.food, "elixirs counted: " .. tostring(w.elixir))
+    assert(n.unseen and not n.food, "out of sight is unseen")
+    local rows, totals = ConsumeLog.Summary()
+    assert(totals.pulls == 1, "one pull")
+    assert(a.ids.flask[1] == 17628 and #w.ids.elixir == 2, "the buffs are not kept")
+    for _, r in ipairs(rows) do
+        if r.name == "Allemano Moo" then
+            local used = ConsumeLog.Used(r, "cover")
+            assert(#used == 1 and used[1].name == "Supreme Power" and used[1].icon and used[1].pulls == 1, "buffs for the icons")
+        end
+    end
+    for _, col in ipairs(ConsumeLog.Columns(totals)) do
+        local icon, tip = ConsumeLog.ColumnInfo(col)
+        assert(icon:find("Icons") or type(icon) == "number", col.id .. ": no icon")
+        assert(#tip >= 2, col.id .. ": no tooltip")
+    end
+    for _, r in ipairs(rows) do
+        if r.name == "Nobody Here" then assert(r.counted == 0 and not r.missing.food, "unseen counted as missing") end
+        if r.name == "Whissel Ljud" then assert(r.coverage == 1 and r.missing.food[1] == "Onyxia #1", "coverage by elixir") end
+    end
+end)
+
+step("consume log: buffs hidden by the game use the pre-pull snapshot, else nothing", function()
+    consumeSetup()
+    locked = true
+    local p = pullFor(30)
+    assert(not p.consumes or not next(p.consumes), "read although hidden")
+    assert(p.consumeLocked, "not marked as hidden")
+    locked = false
+    fire("START_PLAYER_COUNTDOWN")
+    locked = true
+    p = pullFor(30)
+    assert(p.consumeBefore and p.consumes["Allemano Moo"].flask, "pre-pull snapshot not used")
+    locked = false
+    -- one hidden aura makes that player unseen
+    auraOverride.raid1 = { { name = SECRET, spellId = SECRET } }
+    p = pullFor(30)
+    assert(p.consumes["Allemano Moo"].unseen, "a hidden buff must not read as missing")
+end)
+
+step("consume log: solo, the Pull button reads the buffs before the pull", function()
+    consumeSetup()
+    advance(200)
+    local wasRaid = inRaid
+    inRaid = false
+    ART.Timers.Pull(10)
+    locked = true
+    local p = pullFor(30)
+    locked, inRaid = false, wasRaid
+    assert(p.consumeBefore and p.consumes["Allemano Moo"], "not read solo")
+end)
+
+step("consume log: weapon oil from the player and from reports, unknown is not missing", function()
+    consumeSetup()
+    local realReport = RC.WeaponReport
+    RC.WeaponReport = function(key) if key == "kogosh boll" then return false end return nil end
+    pullFor(30)
+    RC.WeaponReport = realReport
+    local c = lastPull().consumes
+    assert(c["Allemano Moo"].oil == true and c["Kogosh Boll"].oil == false and c["Whissel Ljud"].oil == nil, "oil values")
+    local rows = ConsumeLog.Summary()
+    local text = {}
+    for _, r in ipairs(rows) do text[r.name] = (ConsumeLog.CellText(r, "oil")) end
+    assert(text["Allemano Moo"] == "1/1" and text["Kogosh Boll"] == "0/1" and text["Whissel Ljud"] == "-", "oil cells")
+    assert(table.concat(ConsumeLog.FormatLines(nil, "full"), "\n"):find("Oil 1/1", 1, true), "oil in the report")
+end)
+
+step("consume log: timer cancelled when pull ends early", function()
+    consumeSetup()
+    advance(200) -- the pre-pull snapshot is too old by now
+    local p = pullFor(1)
+    advance(5)
+    assert(not p.consumes, "snapshot after the pull ended")
+end)
+
+step("consume log: short pull excluded", function()
+    consumeSetup()
+    pullFor(30)
+    local p = pullFor(10)
+    assert(p.consumeExcluded and p.consumes, "short pull not marked")
+    local rows, totals = ConsumeLog.Summary()
+    assert(totals.pulls == 1 and totals.excluded == 1 and totals.excludedPulls[1] == "Onyxia #2", "totals")
+    for _, r in ipairs(rows) do
+        if r.name == "Allemano Moo" then assert(ConsumeLog.CellText(r, "cover") == "1/1", "short pull in the count") end
+    end
+end)
+
+step("consume log: report formatting", function()
+    consumeSetup()
+    pullFor(30)
+    local missing = table.concat(ConsumeLog.FormatLines(nil, "missing"), "\n")
+    local full = table.concat(ConsumeLog.FormatLines(nil, "full"), "\n")
+    assert(missing:find("Whissel Ljud: Flask/Elixir 1/1, Food 0/1", 1, true), "missing line: " .. missing)
+    assert(not missing:find("Allemano Moo", 1, true) and full:find("Allemano Moo", 1, true), "missing vs full")
+    assert(full:find("Chili 1/1", 1, true) and missing:find("Arbiter consume report", 1, true), "columns and header")
+    local discord = ConsumeLog.FormatDiscord(nil, "full")
+    assert(discord:sub(1, 3) == "```" and discord:sub(-3) == "```" and not discord:find("|c", 1, true), "code block")
+    assert(discord:find("Player", 1, true), "no heading")
+    ConsumeLog.Post("LOCAL", "missing")
+    assert(chatHas("Arbiter consume report"), "not printed")
+    local sent = #chatLines
+    ConsumeLog.Post("OFFICER", "full")
+    assert(#chatLines > sent and chatLines[#chatLines].channel == "OFFICER" and #chatLines[#chatLines].msg <= 255, "officer chat")
+    local realCombat = InCombatLockdown
+    InCombatLockdown = function() return true end
+    sent = #chatLines
+    assert(not ConsumeLog.Post("RAID", "full") and #chatLines == sent, "posted in combat")
+    InCombatLockdown = realCombat
+    -- the page: both views, the menu and the copy box
+    SlashCmdList.ARBITERRAID("consumes")
+    assert(ART.db.window.page == "consumes", "/art consumes")
+    click("Report")
+    click("Copy for Discord")
+    click("Close")
+    click("Home")
+end)
+
+step("consume log: one pull at a time", function()
+    consumeSetup()
+    pullFor(30)
+    auraOverride.raid1 = buffs({ "Well Fed", 24799 })
+    fire("ENCOUNTER_START", 2, "Gloomlurker", 9, 40)
+    advance(10)
+    fire("ENCOUNTER_END", 2, "Gloomlurker", 9, 40, 1)
+    local second = lastPull()
+    local rows, totals = ConsumeLog.Summary(nil, second)
+    assert(totals.single and totals.pulls == 1 and totals.excluded == 0, "a short pull shows when picked")
+    for _, r in ipairs(rows) do
+        if r.name == "Allemano Moo" then
+            assert(ConsumeLog.CellText(r, "cover") == "no" and ConsumeLog.CellText(r, "food") == "yes", "yes / no")
+        end
+    end
+    local lines = table.concat(ConsumeLog.FormatLines(nil, "full", second), "\n")
+    assert(lines:find("Gloomlurker #1", 1, true) and lines:find("Food yes", 1, true), lines)
+    SlashCmdList.ARBITERRAID("consumes")
+    click("All pulls")
+    click("2. Gloomlurker (kill)")
+    click("Home")
+end)
+
+step("consume log: persistence and cap", function()
+    consumeSetup()
+    for i = 1, ConsumeLog.MAX_CONSUME_NIGHTS + 1 do
+        tinsert(ART.db.pulls, { t = i, night = ("2026-01-%02d"):format(i), boss = "Old", consumes = {}, consumeCats = {} })
+    end
+    local p = pullFor(30)
+    assert(ART.db.pulls[#ART.db.pulls] == p and p.consumes["Allemano Moo"].flask, "data not on the entry")
+    local kept = 0
+    for _, e in ipairs(ART.db.pulls) do if e.consumes then kept = kept + 1 end end
+    assert(kept == ConsumeLog.MAX_CONSUME_NIGHTS, "kept " .. kept)
+    assert(not ART.db.pulls[1].consumes, "oldest night keeps data")
+end)
+
+step("consume log: setting off does nothing", function()
+    consumeSetup()
+    ART:SetSetting("consumeCheck", false)
+    fire("START_PLAYER_COUNTDOWN")
+    local p = pullFor(30)
+    assert(not p.consumes, "something was recorded")
+    ART:SetSetting("consumeCheck", true)
+    p = pullFor(30)
+    assert(p.consumes, "not recording again")
+end)
+
+step("consume log: switching off mid-pull cancels the snapshot", function()
+    consumeSetup()
+    fire("ENCOUNTER_START", 1084, "Onyxia", 9, 40)
+    advance(1)
+    ART:SetSetting("consumeCheck", false)
+    advance(30)
+    fire("ENCOUNTER_END", 1084, "Onyxia", 9, 40, 0)
+    assert(not lastPull().consumes, "snapshot still taken")
+    ART:SetSetting("consumeCheck", true)
+    auraOverride.raid1, auraOverride.raid2, auraOverride.raid3, auraOverride.raid4, invisible.raid4 = nil, nil, nil, nil, nil
+    C_Secrets = realSecrets
+    wipe(ART.db.pulls)
+    RC.ResetCategories()
+end)
+
+-- ---------------------------------------------------------------------------
 -- Visual note
 -- ---------------------------------------------------------------------------
 
@@ -2451,7 +2738,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 31, "not 31 pages: " .. count)
+    assert(count == 33, "not 33 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()
@@ -2530,7 +2817,7 @@ step("Arbiter Modern: every page opens", function()
             end
         end
     end
-    assert(count == 31, "not 31 pages: " .. count)
+    assert(count == 33, "not 33 pages: " .. count)
     local r, g, b = ART.Theme:Accent()
     assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
     ART.Main.Toggle("home")

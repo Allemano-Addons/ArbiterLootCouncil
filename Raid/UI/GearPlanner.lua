@@ -346,7 +346,7 @@ Main.RegisterPage("bislists", function(page)
     doll:SetPoint("TOP", body, "TOP", 0, -4)
 
     -- your own character in the middle
-    local ok, model = pcall(CreateFrame, "PlayerModel", nil, doll)
+    local ok, model = pcall(CreateFrame, "DressUpModel", nil, doll)
     if ok and model then
         model:SetSize(MODEL_W, #LEFT * STEP + 30)
         model:SetPoint("TOP", doll, "TOP", 0, 0)
@@ -371,7 +371,10 @@ Main.RegisterPage("bislists", function(page)
             model:SetScript("OnUpdate", turn)
         end)
         model:SetScript("OnMouseUp", stop)
-        model:SetScript("OnHide", stop)
+        model:SetScript("OnHide", function()
+            stop()
+            model.wearing = nil -- dress it again the next time it is shown
+        end)
         model.keepFacing = function() if model.SetFacing then model:SetFacing(facing) end end
     else
         model = nil
@@ -633,6 +636,33 @@ Main.RegisterPage("bislists", function(page)
     end
     body:SetScript("OnSizeChanged", fit)
 
+    -- Your character wearing the list's BiS items; a place without one keeps what you have on. The ranged
+    -- weapon is left out, so the melee weapons are the ones in the hands.
+    local WEAR = { "HEAD", "SHOULDERS", "BACK", "CHEST", "WRISTS", "HANDS", "WAIST", "LEGS", "FEET", "MAIN_HAND", "OFF_HAND" }
+    local HAND = { MAIN_HAND = "MAINHANDSLOT", OFF_HAND = "SECONDARYHANDSLOT" }
+    local function dress(places)
+        local on, key = {}, {}
+        for _, place in ipairs(WEAR) do
+            local first = places[place] and places[place][1]
+            if first and first.priority <= 1 then
+                on[#on + 1] = { id = first.itemID, hand = HAND[place] }
+                -- part of the key: an item whose data has not arrived yet cannot be put on, so try again when it has
+                key[#key + 1] = first.itemID .. (ALC:GetItemInfo(first.itemID) and "" or "?")
+            end
+        end
+        key = table.concat(key, ",")
+        if model.wearing == key then return end
+        model.wearing = key
+        local function put()
+            if model.wearing ~= key or not model.TryOn then return end
+            for _, item in ipairs(on) do model:TryOn("item:" .. item.id, item.hand) end
+        end
+        model:SetUnit("player")
+        if model.keepFacing then model.keepFacing() end -- setting the unit again turns it back to the front
+        put()
+        C_Timer.After(0.3, put) -- once more when the model has loaded
+    end
+
     function refresh()
         local lists = Planner:GetLists()
         if not lists[selected] then selected = 1 end
@@ -676,10 +706,7 @@ Main.RegisterPage("bislists", function(page)
             end
         end
         tally:SetText("You have " .. have .. " of " .. total)
-        if model and model.SetUnit then
-            model:SetUnit("player")
-            model.keepFacing() -- setting the unit again turns it back to the front
-        end
+        if model and model.SetUnit then dress(places) end
         setHeight(DOLL_H + 8)
     end
 

@@ -189,8 +189,13 @@ function RaidCheck.Enabled()
     return out
 end
 
+-- The matchers ConsumeLog.lua uses, built from the categories when first asked for.
+local matchers, spellCats
+local function dropMatchers() matchers, spellCats = nil, nil end
+
 function RaidCheck.ResetCategories()
     db().categories = CopyTable(RaidCheck.DEFAULTS)
+    dropMatchers()
     changed()
 end
 
@@ -202,6 +207,7 @@ function RaidCheck.AddCategory()
         if k and k >= n then n = k + 1 end
     end
     tinsert(cats, { id = "custom" .. n, short = "New", name = "New category", match = "", on = true, custom = true })
+    dropMatchers()
     changed()
 end
 
@@ -210,10 +216,14 @@ function RaidCheck.RemoveCategory(id)
     for i, c in ipairs(cats) do
         if c.id == id then tremove(cats, i) break end
     end
+    dropMatchers()
     changed()
 end
 
-function RaidCheck.Changed() changed() end
+function RaidCheck.Changed()
+    dropMatchers()
+    changed()
+end
 
 -- "Flask of, 17628" -> { names = { "flask of" }, ids = { [17628] = true } }
 local function parseMatch(text)
@@ -237,6 +247,38 @@ local function matches(m, name, spellId)
     return false
 end
 
+-- The categories that are consumables, for the pull snapshot. Raid buffs, self-reported kinds and
+-- bag counts are left out. New zone flasks and elixirs need no code: add them to the Flask or
+-- Elixirs list in the raid check settings ("Flask of" already catches most flasks).
+local NOT_CONSUMES = { int = true, stam = true, shadow = true, motw = true, spirit = true, ap = true,
+    ss = true, bless = true }
+
+function RaidCheck.ConsumeMatchers()
+    if matchers then return matchers end
+    matchers, spellCats = {}, {}
+    for _, c in ipairs(db().categories) do
+        local kind = c.kind or "aura"
+        if c.on and (kind == "aura" or kind == "elixirs") and not NOT_CONSUMES[c.id] then
+            local m = parseMatch(c.match)
+            matchers[#matchers + 1] = { id = c.id, short = c.short, name = c.name, kind = kind, ids = m.ids, names = m.names }
+        end
+    end
+    return matchers
+end
+
+-- The consume categories a buff counts for: { matcher, ... }. Looked up once per spell ID.
+function RaidCheck.ConsumeCats(spellId, name)
+    local list = RaidCheck.ConsumeMatchers()
+    local found = spellId and spellCats[spellId]
+    if found then return found end
+    found = {}
+    for _, m in ipairs(list) do
+        if matches(m, name, spellId) then found[#found + 1] = m end
+    end
+    if spellId then spellCats[spellId] = found end
+    return found
+end
+
 -- "Greater Blessing of Might" -> "Mi", "Blessing of Sanctuary" -> "Sn".
 local BLESS_SHORT = { might = "Mi", kings = "Ki", wisdom = "Wi", salvation = "Sa", light = "Li", sanctuary = "Sn", protection = "Pr", freedom = "Fr", sacrifice = "Sc" }
 local function blessShort(name)
@@ -254,23 +296,28 @@ local function safe(v)
 end
 
 -- The unit's buffs: { { name, spellId, expires } }, or nil when they cannot be read
--- (out of range / not visible).
+-- (out of range / not visible). The second value is true when the game hid some of them.
 local function readAuras(unit)
     if not UnitIsVisible(unit) then return nil end
     local get = C_UnitAuras and (C_UnitAuras.GetBuffDataByIndex or C_UnitAuras.GetAuraDataByIndex)
     if not get then return nil end
-    local out = {}
+    local out, hidden = {}, false
     for i = 1, MAX_AURAS do
         local ok, a = pcall(get, unit, i, "HELPFUL")
-        if not ok or not a then break end
+        if not ok then hidden = true break end
+        if not a then break end
+        if issecretvalue and issecretvalue(a) then hidden = true break end
         local name = safe(a.name)
+        if not name then hidden = true end
         if name then
             out[#out + 1] = { name = name, spellId = safe(a.spellId), expires = safe(a.expirationTime),
                 icon = safe(a.icon), id = safe(a.auraInstanceID) }
         end
     end
-    return out
+    return out, hidden
 end
+
+RaidCheck.ReadAuras = readAuras
 
 local ready = {}   -- [nameKey] = true / false (ready check answer)
 local reports = {} -- [nameKey] = { dur, mh, mhLeft, t } from ART users
@@ -590,6 +637,18 @@ local function ownAuraPayload()
         end
     end
     return table.concat(list, ",")
+end
+
+-- What another player's ART last said about their weapon: true / false, nil when not heard from.
+function RaidCheck.WeaponReport(key)
+    local r = reports[key]
+    if not r or GetTime() - r.t > REPORT_MAX_AGE then return nil end
+    return r.mh
+end
+
+-- Asks the group to report themselves again (before a pull, for ConsumeLog.lua).
+function RaidCheck.AskReports()
+    if IsInGroup() then ART.Comm.Send("RCQ", "") end
 end
 
 local function sendReport(channel, target)
