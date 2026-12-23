@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.20-beta
+**Everybody who has 0.9.18 or 0.9.19 should update.**
+- Fixed: the game froze for a moment when somebody wrote a code word (the raid frame glow).
+
 ## 0.9.19-beta
 **Everybody in the raid should update.**
 - **The Innervate or BoP glow ends when the player gets it**, so nobody gives a second one. In boss fights the game hides buffs: there it needs the caster to have Arbiter, and only works if the game lets the message through.

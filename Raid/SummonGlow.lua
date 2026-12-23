@@ -126,14 +126,49 @@ local function inside(a, b) -- a lies inside b
     return a.l >= b.l - 1 and a.r <= b.r + 1 and a.b >= b.b - 1 and a.t <= b.t + 1
 end
 
+-- Going through every frame of the game at once is a noticeable hitch (with addons there are tens of
+-- thousands), so it is done a little at a time, and only the frames that show a group unit are kept.
+local SLICE_MS = 1      -- what one rendered frame spends on it
+local known = {}        -- frames that showed a unit at the last scan
+local scanning, again, building, cursor
+local scanned           -- what to do when a scan is done (set further down)
+
+local function collect(f)
+    if not f.arbiterGlow and frameUnit(f, true) then building[#building + 1] = f end
+end
+
+local function step()
+    local started = debugprofilestop and debugprofilestop()
+    local n = 0
+    while true do
+        cursor = EnumerateFrames(cursor)
+        if not cursor then break end
+        pcall(collect, cursor)
+        n = n + 1
+        if started and n % 20 == 0 and debugprofilestop() - started >= SLICE_MS then
+            C_Timer.After(0, function() ART:Call("glow scan", step) end)
+            return
+        end
+    end
+    known, building, scanning = building, nil, false
+    if scanned then scanned() end
+    if again then
+        again = false
+        Glow.Scan()
+    end
+end
+
+function Glow.Scan()
+    if not EnumerateFrames then return end
+    if scanning then again = true return end
+    scanning, building, cursor = true, {}, nil
+    step()
+end
+
 -- The visible frames that show `unit`: the biggest ones, a frame inside another one is part of it.
 function Glow.FindFrames(unit, withPlayer)
     local candidates = {}
-    local f = EnumerateFrames()
-    while f do
-        pcall(inspect, f, unit, candidates, withPlayer)
-        f = EnumerateFrames(f)
-    end
+    for _, f in ipairs(known) do pcall(inspect, f, unit, candidates, withPlayer) end
     table.sort(candidates, function(a, b) return a.w * a.h > b.w * b.h end)
     local out, kept = {}, {}
     for _, c in ipairs(candidates) do
@@ -266,6 +301,7 @@ local function tick()
             show(entry)
         elseif not stillOnFrame(entry) then
             show(entry) -- the raid frames were rearranged
+            Glow.Scan()
         end
     end
     if not next(active) and ticker then
@@ -275,6 +311,16 @@ local function tick()
 end
 
 function Glow.Active() return active end
+
+-- A finished scan may have found frames that were not there before.
+scanned = function()
+    for _, entry in pairs(active) do
+        if show(entry) == 0 and entry.tell then
+            ART:Print(("%s asks for %s."):format((entry.name:gsub("%-.*$", "")), BY_ID[entry.kind].asks))
+        end
+        entry.tell = nil
+    end
+end
 
 -- Somebody asked for something (kind: "summon" by default). Returns true when we know who they are. A new
 -- request from the same player takes over from the one before.
@@ -290,10 +336,9 @@ function Glow.Request(name, test, kind)
     entry.expires = GetTime() + (settings()[k.seconds] or 30)
     active[key] = entry
     soundFor(k)
-    if show(entry) == 0 then
-        ART:Print(("%s asks for %s."):format((name:gsub("%-.*$", "")), k.asks))
-    end
+    entry.tell = show(entry) == 0 -- said after the scan, if it finds no frame either
     ticker = ticker or C_Timer.NewTicker(0.5, function() ART:Call("summon glow", tick) end)
+    Glow.Scan()
     return true
 end
 
@@ -374,6 +419,19 @@ ART:RegisterEvent("PLAYER_REGEN_ENABLED", function()
 end)
 
 for _, event in ipairs(EVENTS) do ART:RegisterEvent(event, onChat) end
+
+-- Find the raid frames ahead of time, so the first call of a raid already knows where they are.
+local scanSoon
+local function scanLater()
+    if scanSoon or not IsInGroup() then return end
+    scanSoon = true
+    C_Timer.After(3, function()
+        scanSoon = false
+        ART:Call("glow scan", Glow.Scan)
+    end)
+end
+ART:RegisterEvent("PLAYER_ENTERING_WORLD", scanLater)
+ART:RegisterEvent("GROUP_ROSTER_UPDATE", scanLater)
 
 -- A test on your own frame.
 ART:AddSlashCommand("summonglow", function(arg)

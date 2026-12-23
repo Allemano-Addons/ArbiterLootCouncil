@@ -562,15 +562,36 @@ step("summon glow: 123 in the group chat lights up the frame", function()
         if prev then for n, f in ipairs(list) do if f == prev then i = n end end end
         return list[i + 1]
     end
+    Glow.Scan()
     local found = Glow.FindFrames("raid2")
     assert(#found == 1 and found[1] == frameA, "the frame of raid2 is found, not parts of it, targets or hidden frames: " .. #found)
     -- your own unit frame ("player") is not a place in the raid frames
     local own = unitFrame("player", 200, 0, 300, 40)
     list[#list + 1] = own
+    Glow.Scan()
     local ownFound = Glow.FindFrames("player")
     assert(#ownFound == 0, "the player frame is not a group frame: " .. #ownFound)
     assert(#Glow.FindFrames("player", true) == 1, "but the test command may use it")
     table.remove(list)
+    -- The scan is spread over rendered frames: nothing freezes, and the glow comes when it is done.
+    local ms = 0
+    debugprofilestop = function() ms = ms + 2 return ms end
+    local many = {}
+    for i = 1, 100 do many[i] = unitFrame("target", 0, 0, 80, 30) end
+    many[101] = unitFrame("raid4", 0, 200, 80, 230)
+    local real = EnumerateFrames
+    EnumerateFrames = function(prev)
+        local i = 0
+        if prev then for n, f in ipairs(many) do if f == prev then i = n end end end
+        return many[i + 1]
+    end
+    Glow.Scan()
+    assert(#Glow.FindFrames("raid4") == 0, "the scan is not done in one go")
+    advance(1)
+    assert(#Glow.FindFrames("raid4") == 1, "but finishes in the background")
+    debugprofilestop = nil
+    EnumerateFrames = real
+    Glow.Scan()
 
     fire("CHAT_MSG_RAID", "123", "Kogosh Boll-Realm")
     local entry = Glow.Active()["kogosh boll"]
@@ -678,6 +699,7 @@ step("summon glow: 123 in the group chat lights up the frame", function()
 
     -- No frame found (no raid frames shown): a line in the chat instead.
     list = {}
+    Glow.Scan()
     local before = #chat
     fire("CHAT_MSG_RAID", "123", "Kogosh Boll-Realm")
     assert(#chat == before + 1 and chat[#chat]:find("Kogosh Boll asks for a summon", 1, true), "a chat line when no frame is found")
