@@ -34,6 +34,7 @@ Main.NAV = {
             { "cooldowns", "Cooldowns" }, { "bres", "Battle res" }, { "attendance", "Attendance" } } },
         { id = "consumes", label = "Consumes", tabs = { { "consumes", "Consumes" } } },
         { id = "announce", label = "Raid announcements", tabs = { { "announce", "Calls" } } },
+        { id = "speed", label = "Speed Timers", tabs = { { "speedtimer", "Speed timer" } } },
     } },
     { "Settings", {
         { id = "lootsettings", label = "Loot settings", tabs = { { "loot_general", "General" }, { "loot_appearance", "Windows" },
@@ -48,7 +49,7 @@ Main.NAV = {
 -- The small picture in front of each sidebar entry (Media\Nav, from the Allemano icon set).
 local NAV_ICONS = {
     home = "overview", gearplanner = "bank", lootcouncil = "loot", softreserve = "award", planning = "note", preparation = "alchemy",
-    groups = "council", encounter = "cooldown", consumes = "summary", announce = "share", lootsettings = "reagents", addonsettings = "settings", versions = "update",
+    groups = "council", encounter = "cooldown", consumes = "summary", announce = "share", speed = "history", lootsettings = "reagents", addonsettings = "settings", versions = "update",
 }
 local NAV_ICON_PATH = "Interface\\AddOns\\Arbiter\\Media\\Nav\\"
 

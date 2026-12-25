@@ -76,8 +76,8 @@ local function isSpell(k, id, name)
 end
 
 local lastSound = {} -- [kind] = when: several people asking at once make one sound
-local function soundFor(k)
-    if not hearsIt(k) then return end
+local function soundFor(k, direct)
+    if not (direct or hearsIt(k)) then return end
     if lastSound[k.id] and GetTime() - lastSound[k.id] < 2 then return end
     lastSound[k.id] = GetTime()
     Glow.PlaySound(settings()[k.sound])
@@ -324,7 +324,8 @@ end
 
 -- Somebody asked for something (kind: "summon" by default). Returns true when we know who they are. A new
 -- request from the same player takes over from the one before.
-function Glow.Request(name, test, kind)
+-- `direct`: whispered to us, so it is ours to answer and we hear it whatever our class.
+function Glow.Request(name, test, kind, direct)
     local k = BY_ID[kind or "summon"]
     if not k then return false end
     local unit = ART.Compat.UnitForName(name)
@@ -335,7 +336,7 @@ function Glow.Request(name, test, kind)
     entry.test = test or nil
     entry.expires = GetTime() + (settings()[k.seconds] or 30)
     active[key] = entry
-    soundFor(k)
+    soundFor(k, direct)
     entry.tell = show(entry) == 0 -- said after the scan, if it finds no frame either
     ticker = ticker or C_Timer.NewTicker(0.5, function() ART:Call("summon glow", tick) end)
     Glow.Scan()
@@ -419,6 +420,19 @@ ART:RegisterEvent("PLAYER_REGEN_ENABLED", function()
 end)
 
 for _, event in ipairs(EVENTS) do ART:RegisterEvent(event, onChat) end
+
+-- A code word whispered to one player: only that player sees the glow, for an assigned Innervate or BoP.
+-- (Request ignores anybody who is not in the group.)
+ART:RegisterEvent("CHAT_MSG_WHISPER", function(_, text, sender)
+    if not settings().glowWhispers then return end
+    if issecretvalue and (issecretvalue(text) or issecretvalue(sender)) then
+        hidden = true
+        return
+    end
+    if type(text) ~= "string" or type(sender) ~= "string" then return end
+    local kind = Glow.KindFor(text)
+    if kind then Glow.Request(sender, nil, kind, true) end
+end)
 
 -- Find the raid frames ahead of time, so the first call of a raid already knows where they are.
 local scanSoon

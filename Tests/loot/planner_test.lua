@@ -34,6 +34,18 @@ return function(check, H)
 		local result, message = Planner.Parse(text)
 		return result == nil and type(message) == "string"
 	end
+	local sim = '{"player":{"name":"Player","class":"ClassDruid","equipment":{"items":[{"id":16900,"enchant":2591},{},'
+		.. '{"id":16902,"gems":[1,2]}]},"feralDruid":{"rotation":{"a":{"b":{"c":{"d":{"e":{"f":{"g":{"h":1}}}}}}}}}}}}'
+	local fromSim = Planner.Parse("  " .. sim)
+	check("a WoWSims export is read", fromSim and fromSim.class == "DRUID" and fromSim.spec == "Feral Druid" and #fromSim.items == 2
+		and fromSim.items[1].itemID == 16900 and fromSim.items[2].itemID == 16902 and fromSim.items[1].priority == 1)
+	check("bare items are read too", Planner.Parse('{"items":[{"id":16900}]}') ~= nil)
+	local function no(text)
+		local result, message = Planner.Parse(text)
+		return result == nil and type(message) == "string"
+	end
+	check("broken or empty sim JSON is refused", no("{") and no('{"player":{}}') and no('{"items":[{},{}]}') and no("{" .. string.rep('"a":[', 200)))
+
 	check("nothing is refused", refused("") and refused(nil))
 	check("another addon's string is refused", refused("MRT:abc"))
 	check("garbage is refused", refused("OXM:!!!!") and refused(export("not json")) and refused(export('{"entries":')))

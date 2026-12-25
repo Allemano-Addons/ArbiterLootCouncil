@@ -2,7 +2,7 @@
 ## Title: Arbiter
 ## Notes: Loot council, soft reserve and raid tools in one window, for WoW Forever. Part of Allemano Addons.
 ## Author: Allemano
-## Version: 0.9.20-beta
+## Version: 0.9.21-beta
 ## X-Curse-Project-ID: 1719135
 ## Category: Raid
 ## SavedVariables: ArbiterLootDB, ArbiterRaidDB, ArbiterSoftDB
@@ -72,11 +72,13 @@ Raid\Roles.lua
 Raid\RaidCheck.lua
 Raid\CombatLog.lua
 Raid\PullLog.lua
+Raid\SpeedTimer.lua
 Raid\ConsumeLog.lua
 Images\list.lua
 Raid\VisualNote.lua
 Raid\Marks.lua
 Raid\SummonGlow.lua
+Raid\Profiler.lua
 Raid\Probe.lua
 Raid\UI\Main.lua
 Raid\UI\Home.lua
@@ -89,6 +91,7 @@ Raid\UI\RaidCheck.lua
 Raid\UI\ReadyWindow.lua
 Raid\UI\PullLog.lua
 Raid\UI\Consumes.lua
+Raid\UI\SpeedTimer.lua
 Raid\UI\VisualNote.lua
 Raid\UI\Marks.lua
 Raid\UI\Timers.lua

@@ -1,4 +1,5 @@
--- Planner: your own BiS lists, imported from a gear planner's export string ("OXM:" followed by base64 JSON).
+-- Planner: your own BiS lists, imported from a gear planner's export string ("OXM:" followed by base64 JSON)
+-- or from the JSON that WoWSims exports.
 --
 -- The lists are saved per character and never sent anywhere. The only thing that leaves is one short value
 -- with an answer in a session: whether that item is on your list (see Planner:Flag), so the council sees it.
@@ -18,6 +19,7 @@ ALC.Planner = Planner
 
 local PREFIX = "OXM:"
 local MAX_INPUT = 40000
+local MAX_SIM_INPUT = 400000 -- a sim's export also carries its settings and rotation
 local MAX_ENTRIES = 200
 local MAX_LISTS = 12
 local MAX_NAME = 24
@@ -63,7 +65,7 @@ end
 -- A small JSON reader: enough for the export, nothing more. Returns the value, or nil for anything broken.
 local ESCAPES = { ['"'] = '"', ["\\"] = "\\", ["/"] = "/", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t" }
 
-local function jsonDecode(s)
+local function jsonDecode(s, maxDepth)
 	local pos = 1
 	local function skip() pos = string.find(s, "[^ \t\r\n]", pos) or (#s + 1) end
 	local value
@@ -94,7 +96,7 @@ local function jsonDecode(s)
 	end
 
 	function value(depth)
-		if depth > 8 then error("too deep") end
+		if depth > (maxDepth or 8) then error("too deep") end
 		skip()
 		local ch = strsub(s, pos, pos)
 		if ch == '"' then return str() end
@@ -152,13 +154,73 @@ local function clean(text, fallback)
 	return text ~= "" and text or fallback
 end
 
+--------------------------------------------------------------------------------
+-- WoWSims' JSON: the character's equipment, { "items": [ { "id": 123, "enchant": 1 }, {}, ... ] } in the
+-- order of the character sheet (an empty slot is an empty object). Enchants and gems are not kept.
+--------------------------------------------------------------------------------
+local SIM_ORDER = { "HEAD", "NECK", "SHOULDERS", "BACK", "CHEST", "WRISTS", "HANDS", "WAIST", "LEGS", "FEET",
+	"RING_1", "RING_2", "TRINKET_1", "TRINKET_2", "MAIN_HAND", "OFF_HAND", "RANGED_RELIC" }
+-- where the item's own type says it goes: that holds even if a sim leaves empty slots out
+local SIM_PLACES = {
+	HEAD = "HEAD", NECK = "NECK", SHOULDER = "SHOULDERS", CLOAK = "BACK", CHEST = "CHEST", ROBE = "CHEST",
+	WRIST = "WRISTS", HAND = "HANDS", WAIST = "WAIST", LEGS = "LEGS", FEET = "FEET", FINGER = "RING_1",
+	TRINKET = "TRINKET_1", ["2HWEAPON"] = "TWO_HAND", WEAPONMAINHAND = "MAIN_HAND", WEAPON = "MAIN_HAND",
+	WEAPONOFFHAND = "OFF_HAND", SHIELD = "OFF_HAND", HOLDABLE = "OFF_HAND", RANGED = "RANGED_RELIC",
+	RANGEDRIGHT = "RANGED_RELIC", THROWN = "RANGED_RELIC", RELIC = "RANGED_RELIC",
+}
+local SECOND = { RING_1 = "RING_2", TRINKET_1 = "TRINKET_2" }
+
+-- "feralDruid" -> "Feral Druid", from the key the sim keeps that spec's options under.
+local function simSpec(player)
+	for key, v in pairs(player) do
+		if type(v) == "table" and type(key) == "string" and key ~= "equipment" then
+			local head, class = string.match(key, "^(%l*)(%u%a+)$")
+			if class == "Druid" or class == "Hunter" or class == "Mage" or class == "Paladin" or class == "Priest"
+				or class == "Rogue" or class == "Shaman" or class == "Warlock" or class == "Warrior" then
+				local name = (head:gsub("^%l", string.upper))
+				return name ~= "" and (name .. " " .. class) or class
+			end
+		end
+	end
+end
+
+local function parseSim(text)
+	if #text > MAX_SIM_INPUT then return nil, L["That is too long to be a gear list."] end
+	local data = jsonDecode(text, 64)
+	if type(data) ~= "table" then return nil, L["The JSON could not be read. Copy the whole export and try again."] end
+	local player = type(data.player) == "table" and data.player or data
+	local gear = player.equipment or player.gear or player
+	local worn = type(gear) == "table" and gear.items
+	if type(worn) ~= "table" then return nil, L["There is no equipment in that JSON."] end
+
+	local items, used = {}, {}
+	for index = 1, #SIM_ORDER do
+		local entry = worn[index]
+		local id = type(entry) == "table" and entry.id
+		if type(id) == "number" and id == floor(id) and id >= 1 and id <= 9999999 then
+			local equipLoc = select(4, ALC:GetItemInfoInstant(id))
+			local slot = equipLoc and SIM_PLACES[string.gsub(equipLoc, "^INVTYPE_", "")]
+			if slot == "MAIN_HAND" and used.MAIN_HAND then slot = "OFF_HAND" end
+			if slot and used[slot] and SECOND[slot] then slot = SECOND[slot] end
+			slot = slot or SIM_ORDER[index]
+			used[slot] = true
+			items[#items + 1] = { slot = slot, itemID = id, priority = 1 }
+		end
+	end
+	if #items == 0 then return nil, L["There are no items in that list."] end
+	local class = type(player.class) == "string" and string.upper((player.class:gsub("^Class", ""))) or ""
+	return { class = clean(class, ""), spec = clean(simSpec(player), "WoWSims"), phase = 0, items = items }
+end
+
 -- Reads an export string. Returns a list { class, spec, phase, items = { { slot, itemID, priority } } },
 -- or nil and a message.
 function Planner.Parse(text)
-	text = string.gsub(text or "", "%s+", "")
+	text = text or ""
+	if string.find(text, "^%s*{") then return parseSim(text) end
+	text = string.gsub(text, "%s+", "")
 	if text == "" then return nil, L["Paste an export string first."] end
 	if #text > MAX_INPUT then return nil, L["That is too long to be a gear list."] end
-	if strsub(text, 1, #PREFIX) ~= PREFIX then return nil, L["The string must start with OXM:"] end
+	if strsub(text, 1, #PREFIX) ~= PREFIX then return nil, L["Paste an OXM: string or the JSON from WoWSims."] end
 	local json = base64Decode(strsub(text, #PREFIX + 1))
 	local data = json and jsonDecode(json)
 	if type(data) ~= "table" or type(data.entries) ~= "table" then

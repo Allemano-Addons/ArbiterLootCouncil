@@ -498,7 +498,7 @@ step("sidebar: a short menu, the pages as tabs, tools not built left out", funct
     end
     local count = 0
     for _ in pairs(entries) do count = count + 1 end
-    assert(count == 13, "sidebar entries: " .. count)
+    assert(count == 14, "sidebar entries: " .. count)
     assert(tabs.lootversions, "Versions under Settings")
     assert(tabs.summons == nil and tabs.buffs == nil and tabs.attendance == nil, "unbuilt tools should not be listed")
     assert(tabs.notes and tabs.raidcheck and tabs.loot and tabs.sr_import, "built tools have a tab")
@@ -673,6 +673,21 @@ step("summon glow: 123 in the group chat lights up the frame", function()
     assert(not Glow.Active()["kogosh boll"], "the caster's message ends it")
     sent = {}
 
+    -- Whispered: counts for us only, and we hear it even when it is not our class's spell.
+    advance(20)
+    local heard = 0
+    PlaySoundFile = function() heard = heard + 1 return true end
+    fire("CHAT_MSG_WHISPER", "bop", "Whissel Ljud-Realm")
+    assert(Glow.Active()["whissel ljud"] and heard == 1, "whispered BoP to a druid: " .. heard)
+    fire("CHAT_MSG_WHISPER", "iv", "Some Stranger-Realm")
+    assert(not Glow.Active()["some stranger"] and heard == 1, "not in the group")
+    advance(20)
+    ART.db.settings.glowWhispers = false
+    fire("CHAT_MSG_WHISPER", "bop", "Whissel Ljud-Realm")
+    assert(not Glow.Active()["whissel ljud"], "whispers off")
+    ART.db.settings.glowWhispers = true
+    PlaySoundFile = nil
+
     advance(20)
     fire("CHAT_MSG_RAID", "123", "Kogosh Boll-Realm")
     entry = Glow.Active()["kogosh boll"]
@@ -705,6 +720,102 @@ step("summon glow: 123 in the group chat lights up the frame", function()
     assert(#chat == before + 1 and chat[#chat]:find("Kogosh Boll asks for a summon", 1, true), "a chat line when no frame is found")
     advance(31)
     EnumerateFrames = nil
+end)
+step("/art cpu: times the modules and puts them back", function()
+    local ms = 0
+    debugprofilestop = function() ms = ms + 3 return ms end
+    local before = ART.Compat.PlayerName
+    SlashCmdList.ARBITERRAID("cpu")
+    assert(ART.Profiler.IsRunning() and ART.Compat.PlayerName ~= before, "measuring")
+    assert(ART.Compat.PlayerName() == before(), "a timed function answers as before")
+    ART:Call("test work", function() end)
+    ART:RegisterEvent("ARBITER_TEST_EVENT", function() end)
+    fire("ARBITER_TEST_EVENT")
+    local n = #chat
+    SlashCmdList.ARBITERRAID("cpu")
+    assert(not ART.Profiler.IsRunning() and ART.Compat.PlayerName == before, "put back")
+    local report = table.concat(chat, "\n", n + 1)
+    assert(report:find("Compat.PlayerName", 1, true), "the module function is listed: " .. report)
+    assert(report:find("call test work", 1, true) and report:find("event ARBITER_TEST_EVENT", 1, true), "calls and events too")
+    debugprofilestop = nil
+end)
+step("speed timer: first pull to last boss, records, reset", function()
+    local Speed = ART.SpeedTimer
+    local pullsBefore = #ART.db.pulls
+    local dead = 0
+    GetNumSavedInstances = function() return 1 end
+    GetSavedInstanceInfo = function() return "Barrow Deeps", 1, dead > 0 and 3600 or 0, 9, dead > 0, false, 0, true, 40, "40", 2, dead end
+    local oldInstance = { instance[1], instance[2], instance[3] }
+    instance[1], instance[2], instance[3] = true, "raid", "Barrow Deeps"
+    local function kill(id, name, at)
+        fire("ENCOUNTER_START", id, name, 9, 40)
+        advance(at)
+        dead = dead + 1
+        fire("ENCOUNTER_END", id, name, 9, 40, 1)
+    end
+    local function clear(trash, first)
+        dead = 0
+        fire("PLAYER_REGEN_DISABLED") -- the first trash pull
+        advance(trash)
+        kill(1, "Root", first)
+        kill(2, "Branch", 100)
+    end
+    Speed.Forget("Barrow Deeps")
+    ART.db.speed.run = nil
+    clear(60, 40)
+    local run = Speed.Run()
+    assert(run.finished == 200 and run.splits[1].t == 100 and not run.partial, "first clear: " .. tostring(run.finished))
+    local z = Speed.Zone("Barrow Deeps")
+    assert(z.best.time == 200 and z.splits.Root == 100 and z.total == 2, "records")
+    fire("PLAYER_REGEN_DISABLED")
+    assert(Speed.Run() == run, "trash after the last boss does not start over")
+    advance(9 * 3600)
+    clear(30, 40)
+    run = Speed.Run()
+    assert(run.finished == 170 and run.prevBest == 200 and run.splits[1].best == 100 and run.splits[1].previous == 100, "compared with before")
+    assert(z.best.time == 170 and z.splits.Root == 70, "new best")
+    assert(Speed.Diff(170, 200) == "-0:30", Speed.Diff(170, 200))
+    ART.Main.Toggle("speedtimer")
+    local box = _G.ArbiterSpeedTimer
+    assert(box and box:IsShown(), "the window in the raid")
+    assert(box.bg:IsShown() and box.reset:IsShown(), "a box with its button")
+    box.IsMouseOver = function() return false end
+    ART:SetSetting("speedTransparent", true)
+    assert(not box.bg:IsShown() and not box.reset:IsShown() and not box.close:IsShown(), "only the text")
+    box.IsMouseOver = function() return true end
+    ART:SetSetting("speedTransparent", true)
+    assert(box.reset:IsShown() and not box.bg:IsShown(), "the button under the mouse")
+    ART:SetSetting("speedTransparent", false)
+    assert(box.bg:IsShown(), "the box is back")
+    local real = Speed.Run()
+    Speed.Test()
+    assert(box:IsShown() and Speed.Run() == real, "the test leaves the real timer alone")
+    Speed.Test()
+    ART.Main.Toggle("speedtimer")
+
+    -- Reset on trash: a clean new run. Reset after a boss: what follows does not count.
+    advance(9 * 3600)
+    dead = 0
+    fire("PLAYER_REGEN_DISABLED")
+    Speed.Reset()
+    assert(not Speed.Run(), "reset")
+    fire("PLAYER_REGEN_DISABLED")
+    assert(not Speed.Run(), "not the fight that was going on")
+    kill(1, "Root", 5)
+    assert(Speed.Run() and not Speed.Run().partial, "the next boss pull starts again")
+    Speed.Reset()
+    fire("ENCOUNTER_START", 2, "Branch", 9, 40)
+    assert(Speed.Run().partial, "a boss was already dead: not counted")
+    Speed.Reset()
+
+    ART.db.settings.speedTimer = false
+    fire("ENCOUNTER_START", 2, "Branch", 9, 40)
+    assert(not Speed.Run(), "off means off")
+    ART.db.settings.speedTimer = true
+    Speed.Forget("Barrow Deeps")
+    instance[1], instance[2], instance[3] = oldInstance[1], oldInstance[2], oldInstance[3]
+    GetNumSavedInstances, GetSavedInstanceInfo = nil, nil
+    while #ART.db.pulls > pullsBefore do table.remove(ART.db.pulls) end
 end)
 step("title bar: scale waits for the mouse, minimize and restore", function()
     local f = _G.ArbiterFrame
@@ -2788,7 +2899,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 33, "not 33 pages: " .. count)
+    assert(count == 34, "not 34 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()
@@ -2867,7 +2978,7 @@ step("Arbiter Modern: every page opens", function()
             end
         end
     end
-    assert(count == 33, "not 33 pages: " .. count)
+    assert(count == 34, "not 34 pages: " .. count)
     local r, g, b = ART.Theme:Accent()
     assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
     ART.Main.Toggle("home")

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.21-beta
+**Everybody should update.** Restart the game after updating: there are new files.
+- **Gear planner: import from WoWSims.** Paste the sim's JSON export next to the OXM strings.
+- **Code words by whisper.** Whisper `IV` or `BoP` to the player assigned to you: only they get the glow and the sound.
+- **Speed timer.** A new **Speed Timers** page (or `/art speed`): in a raid the clock starts at the first pull, trash or boss, and stops at the last boss, like Warcraft Logs counts speed. A small window shows the time and every boss kill against your best and the run before. Reset it to start over. On by default. **Transparent background** leaves only the text on screen, like an aura. **Test mode** (or `/art speed test`) shows it with made up boss kills.
+- `/art cpu` measures how much time Arbiter takes and which part: start it, then run it again for the report.
+
 ## 0.9.20-beta
 **Everybody who has 0.9.18 or 0.9.19 should update.**
 - Fixed: the game froze for a moment when somebody wrote a code word (the raid frame glow).

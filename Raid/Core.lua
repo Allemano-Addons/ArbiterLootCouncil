@@ -33,7 +33,10 @@ end
 
 -- Run fn protected; errors are recorded instead of lost.
 function ART:Call(where, fn, ...)
+    local timing = self.profile -- set while /art cpu measures (Profiler.lua)
+    local t0 = timing and debugprofilestop()
     local ok, err = pcall(fn, ...)
+    if timing then timing("call " .. tostring(where), t0) end
     if not ok then self:RecordError(where, err) end
     return ok
 end
@@ -73,11 +76,14 @@ end
 eventFrame:SetScript("OnEvent", function(_, event, ...)
     local list = eventHandlers[event]
     if not list then return end
+    local timing = ART.profile
+    local t0 = timing and debugprofilestop()
     -- In registration order, over a copy: a handler may unregister itself.
     local n = #list
     if n == 1 then
         local ok, err = pcall(list[1], event, ...)
         if not ok then ART:RecordError(event, err) end
+        if timing then timing("event " .. event, t0) end
         return
     end
     local snapshot = { unpack(list, 1, n) }
@@ -85,6 +91,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         local ok, err = pcall(snapshot[i], event, ...)
         if not ok then ART:RecordError(event, err) end
     end
+    if timing then timing("event " .. event, t0) end
 end)
 
 -- ---------------------------------------------------------------------------
@@ -115,6 +122,7 @@ local DEFAULT_SETTINGS = {
     bopAlert = "voice_bop",
     innervateGlow = true,       -- the glow and sound for the code words; off shows nothing
     bopGlow = true,
+    glowWhispers = true,        -- a code word whispered to you lights up the sender's frame
     hearAllCalls = false,       -- the Innervate and BoP sounds also on other classes (raid leader, testing)
     requestSeconds = 15,   -- how long an Innervate or BoP request glows
     summonAnnounce = true, -- say in the group chat that you got a summon
@@ -122,6 +130,9 @@ local DEFAULT_SETTINGS = {
     logDungeons = false,   -- ... and in 5-man dungeons
     advancedLogging = true, -- switch on advanced combat logging with it (Warcraft Logs)
     logAnnounce = true,    -- say in chat when the log starts or stops
+    speedTimer = true,     -- time the raid from the first pull to the last boss (SpeedTimer.lua)
+    speedShowBest = true,  -- compare with the best times
+    speedTransparent = false, -- only the text of the timer on screen, no box behind it
     consumeCheck = true,   -- snapshot consumes at each boss pull (ConsumeLog.lua)
     consumeReportMode = "missing", -- the consume report: "missing" or "full"
     vnAcceptEveryone = false, -- visual notes from anyone in the group (default: leader and assistants)
