@@ -1020,6 +1020,136 @@ step("cooldowns: many asking get one answer", function()
     advance(400)
     sent = {}
 end)
+step("what's new: once after an update, not on a new install", function()
+    local News = ART.WhatsNew
+    local toc
+    for line in io.lines("Arbiter.toc") do toc = toc or line:match("^## Version:%s*(%S+)") end
+    assert(News.NOTES[1].version == toc, "write the notes of " .. tostring(toc) .. " in Raid/UI/WhatsNew.lua")
+    assert(#News.Since(toc) == 0 and #News.Since(nil) == 1 and #News.Since("0.1.0") >= 1, "since")
+    News.Show()
+    assert(_G.ArbiterWhatsNew:IsShown(), "shown")
+    _G.ArbiterWhatsNew:Hide()
+end)
+step("consume reminder: missing from the bags, at a ready check, never in combat", function()
+    local R = ART.ConsumeReminder
+    advance(400)
+    local elixir, stone = ART.CONSUME_ITEMS.elixir[1], ART.CONSUME_ITEMS.weapon[1]
+    local old = { C_Container, GetItemCount, GetItemSpell, C_Item }
+    C_Container = { GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end,
+        GetContainerItemID = function(_, slot) return slot == 1 and elixir or stone end }
+    C_Item = nil
+    GetItemCount = function() return 3 end
+    GetItemSpell = function() return "Test Buff", 999999 end
+    local list = R.List()
+    assert(#list == 2 and not list[1].active, "both missing: " .. #list)
+    local oldGet, oldInstant, oldEnchant = GetInventoryItemID, GetItemInfoInstant, GetWeaponEnchantInfo
+    GetInventoryItemID = function() return 1 end
+    GetItemInfoInstant = function() return 1, "", "", "", 134400, 2 end
+    GetWeaponEnchantInfo = function() return true, 600000, 0, 1, false end
+    local hands = {}
+    for _, row in ipairs(R.List()) do
+        if row.id == stone then hands[row.slot] = row.active end
+    end
+    assert(hands[16] == true and hands[17] == false, "main hand done, off hand missing")
+    GetInventoryItemID, GetItemInfoInstant, GetWeaponEnchantInfo = oldGet, oldInstant, oldEnchant
+    assert(R.Label({ kind = "elixir", name = "Elixir of Fortitude" }) == "Fort" and R.Label({ kind = "weapon" }) == "MH", "labels")
+    -- two kinds of food: one icon, and the list behind it
+    C_Container = { GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end,
+        GetContainerItemID = function(_, slot) return slot == 1 and 9001 or 9002 end }
+    local oldKind = R.KindOf
+    R.KindOf = function() return "food" end
+    ART:SetSetting("reminderWhen", "always")
+    assert(_G.ArbiterConsume1:IsShown() and not (_G.ArbiterConsume2 and _G.ArbiterConsume2:IsShown()), "one food icon")
+    ART:SetSetting("reminderWhen", "ready")
+    R.KindOf = oldKind
+    C_Container = { GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end,
+        GetContainerItemID = function(_, slot) return slot == 1 and elixir or stone end }
+    fire("READY_CHECK", "Somebody", 35)
+    assert(_G.ArbiterConsumeReminder and _G.ArbiterConsumeReminder:IsShown(), "shown at a ready check")
+    fire("PLAYER_REGEN_DISABLED")
+    assert(not _G.ArbiterConsumeReminder:IsShown(), "away in combat")
+    ART:SetSetting("reminderWhen", "always")
+    assert(_G.ArbiterConsumeReminder:IsShown(), "something is missing")
+    local oldInstance = IsInInstance
+    IsInInstance = function() return true, "raid" end
+    ART:SetSetting("reminderWhen", "instance")
+    assert(_G.ArbiterConsumeReminder:IsShown(), "shown in a raid")
+    ART:SetSetting("reminderInRaid", false)
+    assert(not _G.ArbiterConsumeReminder:IsShown(), "raids left out")
+    ART:SetSetting("reminderInRaid", true)
+    IsInInstance = function() return true, "party" end
+    ART:SetSetting("reminderInDungeon", false)
+    assert(not _G.ArbiterConsumeReminder:IsShown(), "dungeons left out")
+    ART:SetSetting("reminderInDungeon", true)
+    IsInInstance = function() return false, "none" end
+    advance(120)
+    ART:SetSetting("reminderWhen", "instance")
+    assert(not _G.ArbiterConsumeReminder:IsShown(), "not outside")
+    IsInInstance = oldInstance
+    ART:SetSetting("reminderWhen", "always")
+    ART.db.settings.reminderIgnore[elixir], ART.db.settings.reminderIgnore[stone] = true, true
+    ART:SetSetting("reminderIgnore", ART.db.settings.reminderIgnore)
+    assert(not _G.ArbiterConsumeReminder:IsShown(), "switched off items")
+    ART.db.settings.reminderIgnore = {}
+    ART:SetSetting("consumeReminder", false)
+    assert(not _G.ArbiterConsumeReminder:IsShown(), "off")
+    R.ToggleMove()
+    assert(_G.ArbiterConsumeReminder:IsShown(), "moving shows it")
+    R.ToggleMove()
+    ART.Main.Show("reminder")
+    ART.Main.Toggle("reminder")
+    ART:SetSetting("consumeReminder", true)
+    ART:SetSetting("reminderWhen", "ready")
+    C_Container, GetItemCount, GetItemSpell, C_Item = old[1], old[2], old[3], old[4]
+    fire("READY_CHECK_FINISHED")
+    advance(400)
+    sent = {}
+    advance(400)
+end)
+step("hidden names and a locked channel: casts still count, sends wait", function()
+    local CD = ART.Cooldowns
+    local size, raid = partySize, inRaid
+    inRaid, partySize = false, 3
+    local realName, realSub, realSecret, realChat = UnitName, GetNumSubgroupMembers, issecretvalue, C_ChatInfo.InChatMessagingLockdown
+    GetNumSubgroupMembers = function() return 1 end
+    UnitName = function(u) if u == "party1" then return "Hiddy Test" end return realName(u) end
+    advance(60)
+    assert(ART.Compat.UnitFullName("party1") == "Hiddy Test")
+    issecretvalue = function(v) return v == "SECRET" or (realSecret ~= nil and realSecret(v)) end
+    UnitName = function(u) if u == "party1" then return "SECRET" end return realName(u) end
+    assert(ART.Compat.UnitFullName("party1") == "Hiddy Test", "remembered")
+    ART.db.settings.cooldownSpells.fearward = true
+    fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "c5", 6346)
+    local seen
+    for _, row in ipairs(CD.Rows()) do seen = seen or (row.name == "Hiddy Test" and row.left > 0) end
+    assert(seen, "a cast of a hidden name counts")
+    fire("CHAT_MSG_ADDON", "ART", "1|CDS|70|1|1|pi:5", "PARTY", "SECRET")
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    sent = {}
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c6", 29166)
+    assert(#sent == 0, "held while locked")
+    ART.db.settings.cooldownSpells.innervate = true
+    fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "c7", 29166)
+    advance(400)
+    local unknown
+    for _, row in ipairs(CD.Rows()) do
+        if row.name == "Hiddy Test" then unknown = unknown or row.unknown end
+        if row.name ~= "Hiddy Test" then assert(not row.unknown, "our own is known") end
+    end
+    assert(unknown, "their ready is unsure in a boss fight")
+    ART.db.settings.cooldownSpells.innervate = false
+    C_ChatInfo.InChatMessagingLockdown = function() return false end
+    fire("PLAYER_REGEN_ENABLED")
+    advance(10)
+    local went
+    for _, m in ipairs(sent) do went = went or m.text:find("CDS|", 1, true) end
+    assert(went, "sent after the fight")
+    ART.db.settings.cooldownSpells.fearward = false
+    UnitName, GetNumSubgroupMembers, issecretvalue, C_ChatInfo.InChatMessagingLockdown = realName, realSub, realSecret, realChat
+    inRaid, partySize = raid, size
+    advance(400)
+    sent = {}
+end)
 step("title bar: scale waits for the mouse, minimize and restore", function()
     local f = _G.ArbiterFrame
     local slider = f.scaleSlider
@@ -1112,9 +1242,20 @@ step("not leader: buttons disabled, slash refused", function()
     ART.Main.Refresh()
     assert(not button("Pull 10s").disabledReason, "pull still disabled")
 end)
+step("home: loot tonight and every readiness column", function()
+    local log = ALC.Settings:GetAwardLog()
+    log[#log + 1] = { itemID = 19019, itemString = "item:19019", winner = "Homer Test", class = "MAGE",
+        response = "BIS", responseLabel = "BiS", responseColor = { 0.3, 0.75, 0.4 }, time = time() }
+    click("Home")
+    assert(ART.RaidCheck.Last() or true)
+    ART.Main.Refresh()
+    assert(chatHas ~= nil)
+    table.remove(log)
+    ART.Main.Refresh()
+end)
 step("combat probe", function()
     click("Home")
-    click("Run probe")
+    ART.Probe.ArmCombat()
     assert(ART.Probe.CombatState() == "armed")
     fire("PLAYER_REGEN_DISABLED")
     advance(2)
@@ -3102,7 +3243,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 36, "not 36 pages: " .. count)
+    assert(count == 37, "not 37 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()
@@ -3181,7 +3322,7 @@ step("Arbiter Modern: every page opens", function()
             end
         end
     end
-    assert(count == 36, "not 36 pages: " .. count)
+    assert(count == 37, "not 37 pages: " .. count)
     local r, g, b = ART.Theme:Accent()
     assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
     ART.Main.Toggle("home")

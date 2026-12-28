@@ -148,8 +148,16 @@ local function duration(spell, id)
     return spell.seconds
 end
 
+-- What could not be sent in a fight is sent when it is over.
+local pending = false
 local function send(list)
-    if #list > 0 and IsInGroup() then ART.Comm.Send("CDS", table.concat(list, ",")) end
+    if #list == 0 or not IsInGroup() then return end
+    local refused = ART.Comm.failures or 0
+    if not ART.Comm.Locked() then ART.Comm.Send("CDS", table.concat(list, ",")) end
+    if ART.Comm.Locked() or (ART.Comm.failures or 0) > refused then
+        pending = true
+        if ART.db.settings.cooldownDebug then ART:Print("|cff9b9b9bcd:|r the game does not let us send now; it goes after the fight") end
+    end
 end
 
 local function entry(p, key)
@@ -207,8 +215,9 @@ ART:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellId)
         local p = me()
         set(p, spell.key, duration(spell, spellId))
         send({ entry(p, spell.key) })
-    elseif (unit:match("^raid%d+$") or unit:match("^party%d$")) and not (UnitIsUnit and UnitIsUnit(unit, "player")) then
+    elseif unit:match("^raid%d+$") or unit:match("^party%d$") then
         local name = ART.Compat.UnitFullName(unit)
+        if name and ART.Compat.NameKey(name) == ART.Compat.NameKey(ART.Compat.PlayerName()) then return end -- our own raid unit
         local p = name and player(name, unit)
         if not p then return end
         set(p, spell.key, duration(spell, spellId))
@@ -228,6 +237,27 @@ function Cooldowns.ColumnOf(key)
     return max(1, min(Cooldowns.Columns(), ART.db.settings.cooldownColumn[key] or 1))
 end
 
+-- After a fight: what was held back is sent.
+local function flush()
+    if not pending then return end
+    C_Timer.After(1 + math.random() * 2, function()
+        if not pending or ART.Comm.Locked() then return end
+        pending = false
+        ART:Call("cooldowns", Cooldowns.Report)
+    end)
+end
+ART:RegisterEvent("PLAYER_REGEN_ENABLED", flush)
+ART:RegisterEvent("ENCOUNTER_END", flush)
+
+-- True while others cannot tell us what they use (a boss fight): their "ready" may not be true.
+function Cooldowns.Uncertain()
+    if ART.Comm.Locked() then return true end
+    local check = (C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress) or IsEncounterInProgress
+    if not check then return false end
+    local on = check()
+    return not secret(on) and on == true
+end
+
 -- One list for the screen: { spell, name, left, total } for the listed spells of the people in the group,
 -- in the order of SPELLS, the ready ones first.
 function Cooldowns.Rows()
@@ -237,12 +267,15 @@ function Cooldowns.Rows()
         local state
         if not m.online then
             state = "offline"
-        elseif UnitIsDeadOrGhost and UnitIsDeadOrGhost(m.unit) then
-            state = "dead"
+        elseif UnitIsDeadOrGhost then
+            local dead = UnitIsDeadOrGhost(m.unit)
+            if not secret(dead) and dead then state = "dead" end
         end
         present[ART.Compat.NameKey(m.name)] = state or true
     end
     local now, rows = GetTime(), {}
+    local uncertain = Cooldowns.Uncertain()
+    local own = ART.Compat.NameKey(ART.Compat.PlayerName())
     for _, spell in ipairs(SPELLS) do
         if chosen[spell.key] then
             local of = {}
@@ -251,10 +284,13 @@ function Cooldowns.Rows()
                 if at and present[key] then
                     local out = type(present[key]) == "string" and present[key] or nil
                     of[#of + 1] = { spell = spell, name = p.name, class = p.class, left = max(0, at - now), total = spell.seconds, out = out }
+                    local row = of[#of]
+                    row.unknown = uncertain and not out and key ~= own and row.left == 0 or nil
                 end
             end
             sort(of, function(a, b)
                 if (a.out == nil) ~= (b.out == nil) then return a.out == nil end
+                if (a.unknown == nil) ~= (b.unknown == nil) then return a.unknown == nil end
                 if a.left ~= b.left then return a.left < b.left end
                 return a.name < b.name
             end)

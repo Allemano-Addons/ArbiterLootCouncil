@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.1-beta
+**Everybody should update.** Restart the game after updating: there are new files.
+- **Home.** Tonight's loot with who got what (for everybody; the answers only for the council), and raid readiness with every required column and who is missing it.
+- **Cooldowns in fights.** Names the game hides during a fight are remembered, so casts still count. What cannot be sent in a boss fight is sent when it is over, and until then another player's ready cooldown shows as "?".
+- **Consume reminder.** A row of the consumables in your bags at a ready check (or whenever one is missing): click to use them. Never in combat. `/art reminder`
+- **Restricted in combat.** The Raid announcements and Raid Cooldowns pages say what the game does not allow in combat.
+- **What's new.** After an update a small window tells what changed, once. `/art news` opens it again.
+
 ## 0.10.0-beta
 **Everybody should update.** Restart the game after updating: there are new files.
 - **Raid Cooldowns.** A new page and a small list on screen with the group's cooldowns: choose which spells, up to four columns with a column per spell, bar height, lock, click through and a test mode. Dead and offline players are greyed out. It is full for players with this version. `/art cd`

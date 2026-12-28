@@ -205,11 +205,11 @@ function update()
         r.name:SetText(data.name)
         local cr, cg, cb = Theme.ClassColor(data.class)
         if cr then r.name:SetTextColor(cr, cg, cb) else r.name:SetTextColor(Theme:Color("text")) end
-        r.time:SetText(data.out == "dead" and "|cffd9524dDead|r" or data.out == "offline" and "Offline" or timeText(data.left))
-        local fade = data.out and 0.4 or 1
+        r.time:SetText(data.out == "dead" and "|cffd9524dDead|r" or data.out == "offline" and "Offline" or data.unknown and "?" or timeText(data.left))
+        local fade = (data.out or data.unknown) and 0.4 or 1
         r.icon:SetAlpha(fade)
         r.name:SetAlpha(fade)
-        if r.icon.SetDesaturated then r.icon:SetDesaturated(data.out ~= nil) end
+        if r.icon.SetDesaturated then r.icon:SetDesaturated(data.out ~= nil or data.unknown == true) end
         shadow(r.name, see)
         shadow(r.time, see)
         if data.left > 0 and not data.out then
@@ -248,7 +248,9 @@ end
 -- The page
 --------------------------------------------------------------------------------
 Main.RegisterPage("cooldowns", function(outer)
-    local page, setHeight = W.ScrollBody(outer, 60)
+    local body = Main.Warning(outer, "Restricted in combat: during boss fights the game stops addons from sharing cooldowns. "
+        .. "Those of others show as \"?\" until the fight is over.")
+    local page, setHeight = W.ScrollBody(body, 60)
     local toggles = {}
 
     local function option(text, help, key, y)

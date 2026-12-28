@@ -29,12 +29,26 @@ local function surnameSep()
 end
 
 -- Full name of a unit ("First Last"), nil if the unit does not exist.
+-- In a fight the game can hide names (and whether somebody is online) from addons. A hidden value cannot be
+-- compared or joined, so the name is remembered from when it could be read: by GUID, else by unit.
+local function hidden(v) return issecretvalue ~= nil and issecretvalue(v) end
+Compat.IsSecret = hidden
+local known = {}
+
+local function remembered(unit)
+    local guid = UnitGUID and UnitGUID(unit)
+    if guid ~= nil and not hidden(guid) then return guid end
+    return unit
+end
+
 function Compat.UnitFullName(unit)
     local name, second = UnitName(unit)
+    if hidden(name) or hidden(second) then return known[remembered(unit)] or known[unit] end
     if not name or name == "" then return nil end
     if type(second) == "string" and second ~= "" then
-        return name .. surnameSep() .. second
+        name = name .. surnameSep() .. second
     end
+    known[remembered(unit)], known[unit] = name, name
     return name
 end
 
@@ -64,6 +78,13 @@ function Compat.GroupChannel()
     return nil
 end
 
+-- Hidden counts as online.
+function Compat.IsOnline(unit)
+    local on = UnitIsConnected(unit)
+    if hidden(on) then return true end
+    return on and true or false
+end
+
 -- Group members as a list of { name, unit, online }; the player is included.
 function Compat.GroupMembers()
     local out = {}
@@ -71,14 +92,14 @@ function Compat.GroupMembers()
         for i = 1, GetNumGroupMembers() do
             local unit = "raid" .. i
             local name = Compat.UnitFullName(unit)
-            if name then out[#out + 1] = { name = name, unit = unit, online = UnitIsConnected(unit) and true or false } end
+            if name then out[#out + 1] = { name = name, unit = unit, online = Compat.IsOnline(unit) } end
         end
     else
         out[1] = { name = Compat.PlayerName(), unit = "player", online = true }
         for i = 1, GetNumSubgroupMembers() do
             local unit = "party" .. i
             local name = Compat.UnitFullName(unit)
-            if name then out[#out + 1] = { name = name, unit = unit, online = UnitIsConnected(unit) and true or false } end
+            if name then out[#out + 1] = { name = name, unit = unit, online = Compat.IsOnline(unit) } end
         end
     end
     return out

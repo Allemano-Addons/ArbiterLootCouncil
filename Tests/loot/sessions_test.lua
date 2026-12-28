@@ -178,6 +178,9 @@ return function(check, H)
 	Sessions:Start(19019)
 	check("AWARD from the loot master accepted", Comm:SendRaid("AWARD", Sessions:GetActiveSid(), { item = 1, winner = "Veyra Moo", itemID = 19019, response = "BIS" }) == true)
 	check("the session ended on AWARD", not Sessions:IsActive() and ended[#ended].reason == "awarded")
+	local tonight = ALC.Awards:GetTonight()
+	local last = tonight[#tonight]
+	check("the award is on tonight's list for everybody, without the answer", last and last.winner == "Veyra Moo" and last.itemID == 19019 and last.response == nil)
 
 	----------------------------------------------------------------------------
 	-- Not the loot master

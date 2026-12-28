@@ -654,6 +654,48 @@ local function recordMyWin(_, item, winner)
 	while #wins > WINS_KEEP do table.remove(wins, 1) end
 end
 
+-- What has been handed out lately, for everybody (the Home page). Not the history, which is the council's: only
+-- item, winner and time, and for those who did not answer (disenchant, bank) what it was for.
+local TONIGHT_KEEP = 36 * 3600
+
+local function tonight()
+	local g = ALC.Settings:GetDB().global
+	g.tonight = g.tonight or {}
+	return g.tonight
+end
+
+local function sameAward(r, sid, item) return r.sid == sid and r.item == item end
+
+local function noteTonight(_, item, winner, response)
+	local session = ALC.Sessions:GetSession()
+	local target = session and session.items[item]
+	if not target or not winner then return end
+	local list, now = tonight(), time()
+	for i = #list, 1, -1 do
+		if sameAward(list[i], session.sid, item) or now - list[i].time > TONIGHT_KEEP then table.remove(list, i) end
+	end
+	local unit = ALC:FindUnitByName(winner)
+	local special = (response == ALC.Constants.BANK_ID and "Bank") or (response == ALC.Constants.DISENCHANT_ID and "Disenchant") or nil
+	list[#list + 1] = { sid = session.sid, item = item, itemID = target.itemID, itemString = target.itemString,
+		winner = winner, class = unit and select(2, UnitClass(unit)) or nil, special = special, time = now }
+	ALC.Events:Fire("ALC_AWARDS_TONIGHT")
+end
+
+local function forgetTonight(item)
+	local session = ALC.Sessions:GetSession()
+	if not session then return end
+	local list = tonight()
+	for i = #list, 1, -1 do
+		if sameAward(list[i], session.sid, item) then table.remove(list, i) end
+	end
+	ALC.Events:Fire("ALC_AWARDS_TONIGHT")
+end
+
+-- Oldest first.
+function Awards:GetTonight()
+	return tonight()
+end
+
 -- Called when a trade of ours went through: an item we won that left to somebody who is not the loot master is told to the
 -- loot master (or noted right away when we are the loot master).
 function Awards:ReportPassedOn(itemID, partner)
@@ -892,6 +934,7 @@ function Awards:Init()
 	ALC.Events.Register(self, "ALC_SESSION_ITEM_AWARDED", function(event, item, winner, response)
 		onAwardReceived(event, item, winner, response)
 		recordMyWin(event, item, winner)
+		noteTonight(event, item, winner, response)
 	end)
 	ALC.Events.Register(self, "ALC_COMM_ITEM_PASSED", onItemPassed)
 	ALC.Events.Register(self, "ALC_COMM_LOG_SYNC_REQUEST", onSyncRequest)
@@ -902,7 +945,10 @@ function Awards:Init()
 		C_Timer.After(3, function() Awards:RequestLogSync() end)
 	end)
 	ALC.Events.Register(self, "ALC_COMM_AWARD_NOTE", onAwardNote)
-	ALC.Events.Register(self, "ALC_SESSION_ITEM_REVOKED", onAwardRevokeReceived)
+	ALC.Events.Register(self, "ALC_SESSION_ITEM_REVOKED", function(event, item, winner)
+		onAwardRevokeReceived(event, item, winner)
+		forgetTonight(item)
+	end)
 	self:RegisterEvent("LOOT_OPENED", function() lootOpen = true end)
 	self:RegisterEvent("LOOT_CLOSED", function() lootOpen = false end)
 	self:RegisterEvent("LOOT_SLOT_CLEARED", function(_, slot) Awards:OnLootSlotCleared(slot) end)

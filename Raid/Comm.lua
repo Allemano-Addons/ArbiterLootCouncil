@@ -59,6 +59,7 @@ local function pump()
         tokens = tokens - 1
         if result ~= nil and result ~= 0 and result ~= true then
             Comm.failures = (Comm.failures or 0) + 1
+            Comm.lastFailure = result
             debug("send failed (%s) on %s", tostring(result), tostring(m.channel))
         end
     end
@@ -95,6 +96,14 @@ end
 
 function Comm.QueueSize() return #queue end
 
+-- True while the game refuses addon messages (a boss fight).
+function Comm.Locked()
+    if not (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown) then return false end
+    local locked = C_ChatInfo.InChatMessagingLockdown()
+    if issecretvalue and issecretvalue(locked) then return true end
+    return locked and true or false
+end
+
 -- [nameKey] = GetTime() of the last ART message from that player: who runs ART.
 Comm.seen = {}
 
@@ -120,6 +129,11 @@ end
 -- Comm.rawListener(text, channel, sender, target) sees every message with our prefix
 -- before parsing (used by /art probe).
 ART:RegisterEvent("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender, target)
+    -- a hidden value cannot even be compared: such a message is lost
+    if issecretvalue and (issecretvalue(prefix) or issecretvalue(text) or issecretvalue(sender)) then
+        Comm.hidden = (Comm.hidden or 0) + 1
+        return
+    end
     if prefix ~= Comm.PREFIX then return end
     if Comm.rawListener then Comm.rawListener(text, channel, sender, target) end
     local proto, kind, id, part, total, data = text:match("^(%d+)|([%w_]+)|(%d+)|(%d+)|(%d+)|(.*)$")

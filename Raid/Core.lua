@@ -140,6 +140,13 @@ local DEFAULT_SETTINGS = {
     cooldownLocked = false,     -- the list cannot be dragged
     cooldownClickThrough = false, -- the mouse goes through the list
     cooldownDebug = false,      -- say how each cooldown was learned (/art cd debug)
+    consumeReminder = true,     -- the row of your consumables (ConsumeReminder.lua)
+    reminderWhen = "ready",     -- "ready", "always" (something missing) or "instance" (in raids and dungeons)
+    reminderInRaid = true,
+    reminderInDungeon = true,
+    reminderOnlyMissing = false,
+    reminderScale = 1,
+    reminderIgnore = {},        -- [item id] = true: not in the row
     cooldownColumns = 1,        -- columns of the list on screen
     cooldownColumn = {},        -- which of them a spell is in (1 when not set)
     cooldownSpells = {          -- which of them are listed
@@ -190,6 +197,7 @@ local function initDB()
     if ArbiterImport then ArbiterImport.Raid() end
     if type(ArbiterRaidDB) ~= "table" then ArbiterRaidDB = {} end
     local db = ArbiterRaidDB
+    ART.freshInstall = db.settings == nil -- no saved settings yet: nothing to call new
     db.schema = db.schema or ART.SCHEMA
     db.settings = db.settings or {}
     -- 2: every Allemano addon has its own color; the old default cyan becomes Arbiter green.

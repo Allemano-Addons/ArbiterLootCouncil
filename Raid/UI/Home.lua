@@ -1,43 +1,73 @@
--- Home: one card per tool with tonight's summary. Cards fill in as the tools are built;
--- until then they say what they will show.
+-- Home: tonight at a glance. Raid readiness, the loot handed out, the note and the pulls.
 local _, ART = ...
 
 local Theme, W = ART.Theme, ART.Widgets
 local Main = ART.Main
 
 local PAD, GAP = 26, 16
+local ROW, LOOT_ROWS, PULL_ROWS = 24, 12, 5
 
-Main.RegisterPage("home", function(page)
+local function classColored(name, class)
+    local r, g, b = Theme.ClassColor(class)
+    local short = (name or "?"):gsub("%-.*$", "")
+    if not r then return short end
+    return ("|cff%02x%02x%02x%s|r"):format(math.floor(r * 255), math.floor(g * 255), math.floor(b * 255), short)
+end
+
+-- A line of text that stays on one line and is cut where its place ends.
+local function cell(parent, delta, color)
+    local fs = W.Text(parent, delta, color)
+    fs:SetWordWrap(false)
+    fs:SetJustifyH("LEFT")
+    return fs
+end
+
+Main.RegisterPage("home", function(outer)
+    local page, setHeight = W.ScrollBody(outer, ROW)
+    local layout
     local function go(id) return function() Main.Show(id) end end
 
     local readiness = W.Card(page, "Raid readiness", "Open raid check", go("raidcheck"))
     readiness:SetPoint("TOPLEFT", PAD, -24)
-    readiness:SetPoint("RIGHT", page, "CENTER", -GAP / 2, 0)
-    readiness:SetHeight(190)
-    -- Four bars: the first required columns of the last raid check.
+    readiness:SetPoint("TOPRIGHT", -PAD, -24)
+    readiness:SetHeight(120)
+    local when = W.Text(readiness, -2, "textFaint")
+    when:SetPoint("TOPRIGHT", -140, -18)
     local bars = {}
-    for i = 1, 4 do
-        local b = CreateFrame("Frame", nil, readiness)
-        b:SetHeight(22)
-        b:SetPoint("TOPLEFT", 18, -40 - (i - 1) * 26)
+    local function bar(i)
+        local b = bars[i]
+        if b then return b end
+        b = CreateFrame("Frame", nil, readiness)
+        b:SetHeight(ROW)
+        b:SetPoint("TOPLEFT", 18, -42 - (i - 1) * ROW)
         b:SetPoint("RIGHT", -18, 0)
-        b.label = W.Text(b, 0, "text")
+        b.label = cell(b, 0, "text")
         b.label:SetPoint("LEFT")
-        b.label:SetWidth(110)
+        b.label:SetWidth(120)
         b.track = W.Fill(b, "line", 1, "ARTWORK")
-        b.track:SetPoint("LEFT", 120, 0)
-        b.track:SetPoint("RIGHT", -60, 0)
-        b.track:SetHeight(4)
+        b.track:SetPoint("LEFT", 130, 0)
+        b.track:SetSize(150, 4)
         b.fill = b:CreateTexture(nil, "OVERLAY")
         b.fill:SetPoint("LEFT", b.track, "LEFT")
         b.fill:SetHeight(4)
-        b.count = W.Text(b, 0, "text")
-        b.count:SetPoint("RIGHT")
+        b.count = cell(b, 0, "text")
+        b.count:SetPoint("LEFT", 292, 0)
+        b.who = cell(b, -1, "textDim")
+        b.who:SetPoint("LEFT", 346, 0)
+        b.who:SetPoint("RIGHT")
+        -- the whole list, when it does not fit on the line
+        b:EnableMouse(true)
+        b:SetScript("OnEnter", function(self)
+            if not self.names then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine("Missing " .. self.label:GetText())
+            for _, name in ipairs(self.names) do GameTooltip:AddLine(name, 1, 1, 1) end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         bars[i] = b
+        return b
     end
-    local readyMissing = W.Text(readiness, -2, "textDim")
-    readyMissing:SetPoint("BOTTOMLEFT", 18, 16)
-    readyMissing:SetPoint("RIGHT", -18, 0)
 
     local function refreshReadiness()
         local result = ART.RaidCheck.Last()
@@ -46,37 +76,143 @@ Main.RegisterPage("home", function(page)
             readiness.body:SetText("Flasks, food, buffs and durability for everyone, with who is missing what. "
                 .. "Fills in at the next ready check (or Scan under Raid check).")
             for _, b in ipairs(bars) do b:Hide() end
-            readyMissing:SetText("")
+            when:SetText("")
+            readiness:SetHeight(96)
             return
         end
-        local shown = {}
+        local missing = {}
+        for _, m in ipairs(ART.RaidCheck.Missing(result)) do missing[m.cat.id] = m.names end
+        local n = 0
         for _, c in ipairs(result.cats) do
-            if #shown < 4 and not c.optional and c.kind ~= "ready" and c.kind ~= "blessings" then shown[#shown + 1] = c end
-        end
-        for i, b in ipairs(bars) do
-            local c = shown[i]
-            b:SetShown(c ~= nil)
-            if c then
-                local t = result.totals[c.id]
-                b.label:SetText(c.name)
+            if not c.optional and c.kind ~= "ready" and c.kind ~= "blessings" then
+                n = n + 1
+                local b, t = bar(n), result.totals[c.id]
                 local frac = t.total > 0 and t.have / t.total or 0
                 local full = t.total > 0 and t.have == t.total
+                b.label:SetText(c.name)
                 b.count:SetText(("%d/%d"):format(t.have, t.total))
                 b.count:SetTextColor(Theme:Color(full and "text" or "warn"))
                 if full then b.fill:SetColorTexture(Theme:Accent()) else b.fill:SetColorTexture(Theme:Color("warn")) end
-                b.fill:SetWidth(max(1, b.track:GetWidth() * frac))
+                b.fill:SetWidth(max(1, 150 * frac))
                 b.fill:SetShown(frac > 0)
+                b.names = missing[c.id]
+                b.who:SetText(b.names and table.concat(b.names, ", ") or "")
+                b:Show()
             end
         end
-        local missing = ART.RaidCheck.Missing(result)
-        readyMissing:SetText(missing[1] and ("Missing %s: %s"):format(missing[1].cat.name, table.concat(missing[1].names, ", ")) or "")
+        for i = n + 1, #bars do bars[i]:Hide() end
+        when:SetText(result.at and ("Checked %s \194\183 %d players"):format(date("%H:%M", result.at), #result.rows) or "")
+        readiness:SetHeight(54 + max(1, n) * ROW)
     end
-    ART.RaidCheck.OnChange(function() if page:IsShown() then refreshReadiness() end end)
+    ART.RaidCheck.OnChange(function() if page:IsVisible() then refreshReadiness() layout() end end)
+
+    -- Loot handed out tonight (the loot master and the council keep the history).
+    local loot = W.Card(page, "Loot tonight", "Award history", go("history"))
+    loot:SetPoint("TOPLEFT", readiness, "BOTTOMLEFT", 0, -GAP)
+    loot:SetPoint("TOPRIGHT", readiness, "BOTTOMRIGHT", 0, -GAP)
+    loot:SetHeight(96)
+    local lootCount = W.Text(loot, -2, "textFaint")
+    lootCount:SetPoint("TOPRIGHT", -140, -18)
+    local lootRows = {}
+    local function lootRow(i)
+        local r = lootRows[i]
+        if r then return r end
+        r = CreateFrame("Frame", nil, loot)
+        r:SetHeight(ROW)
+        r:SetPoint("TOPLEFT", 18, -42 - (i - 1) * ROW)
+        r:SetPoint("RIGHT", -18, 0)
+        W.Line(r, "bottom", "line")
+        r.time = cell(r, -1, "textDim")
+        r.time:SetPoint("LEFT")
+        r.icon = r:CreateTexture(nil, "ARTWORK")
+        r.icon:SetSize(18, 18)
+        r.icon:SetPoint("LEFT", 48, 0)
+        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.item = cell(r, 0, "text")
+        r.item:SetPoint("LEFT", 72, 0)
+        r.item:SetPoint("RIGHT", r, "RIGHT", -290, 0)
+        r.winner = cell(r, 0, "text")
+        r.winner:SetPoint("LEFT", r, "RIGHT", -270, 0)
+        r.winner:SetWidth(150)
+        r.response = cell(r, -1, "textDim")
+        r.response:SetPoint("LEFT", r, "RIGHT", -110, 0)
+        r.response:SetWidth(110)
+        r:EnableMouse(true)
+        r:SetScript("OnEnter", function(self)
+            if not self.itemString then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+            GameTooltip:SetHyperlink(self.itemString)
+            GameTooltip:Show()
+        end)
+        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        lootRows[i] = r
+        return r
+    end
+
+    local function tonight()
+        local ALC, out = _G.ALC, {}
+        if not (ALC and ALC.Awards and ALC.Settings) then return out end
+        local ok, log = pcall(ALC.Awards.GetCountedLog, ALC.Awards)
+        if not ok then return out end
+        local night, listed = ART.PullLog.NightOf(), {}
+        for i = #log, 1, -1 do
+            local r = log[i]
+            if ART.PullLog.NightOf(r.time or 0) == night then
+                out[#out + 1] = r
+                listed[tostring(r.sid) .. ":" .. tostring(r.item)] = true
+            end
+        end
+        -- what the others see: what was handed out, without what they answered
+        for _, r in ipairs(ALC.Awards.GetTonight and ALC.Awards:GetTonight() or {}) do
+            if ART.PullLog.NightOf(r.time) == night and not listed[r.sid .. ":" .. r.item] then
+                out[#out + 1] = { itemID = r.itemID, itemString = r.itemString, winner = r.winner, class = r.class,
+                    responseLabel = r.special, time = r.time }
+            end
+        end
+        sort(out, function(a, b) return (a.time or 0) > (b.time or 0) end)
+        return out
+    end
+
+    local function refreshLoot()
+        local list = tonight()
+        loot.body:SetShown(#list == 0)
+        loot.body:SetText("Nothing handed out tonight. What the loot master awards shows here.")
+        local shown = min(#list, LOOT_ROWS)
+        for i = 1, shown do
+            local record, r = list[i], lootRow(i)
+            local _, link = _G.ALC:GetItemInfo(record.itemString or record.itemID)
+            r.itemString = record.itemString
+            r.time:SetText(date("%H:%M", record.time))
+            local icon = record.itemID and ((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(record.itemID))
+                or (GetItemIcon and GetItemIcon(record.itemID)))
+            r.icon:SetTexture(icon or 134400)
+            r.item:SetText(link or ("item " .. tostring(record.itemID)))
+            r.winner:SetText(classColored(record.winner, record.class))
+            r.response:SetText(record.responseLabel or record.response or "") -- only the council's history has it
+            local c = record.responseColor
+            if type(c) == "table" and c[1] then r.response:SetTextColor(c[1], c[2], c[3])
+            else r.response:SetTextColor(Theme:Color("textDim")) end
+            r:Show()
+        end
+        for i = shown + 1, #lootRows do lootRows[i]:Hide() end
+        lootCount:SetText(#list == 0 and "" or #list > shown and ("%d items, the newest %d shown"):format(#list, shown)
+            or #list == 1 and "1 item" or ("%d items"):format(#list))
+        loot:SetHeight(#list == 0 and 96 or 54 + shown * ROW)
+    end
+    -- the history changes as things are awarded, undone or synced
+    if _G.ALC and _G.ALC.Events then
+        local listener = {}
+        for _, event in ipairs({ "ALC_AWARDS_LOGGED", "ALC_AWARDS_REVOKED", "ALC_AWARDS_CLEARED", "ALC_AWARDS_TONIGHT" }) do
+            _G.ALC.Events.Register(listener, event, function()
+                if page:IsVisible() then ART:Call("home loot", function() refreshLoot() layout() end) end
+            end)
+        end
+    end
 
     local note = W.Card(page, "Note", "Edit note", go("notes"))
-    note:SetPoint("TOPLEFT", page, "TOP", GAP / 2, -24)
-    note:SetPoint("RIGHT", -PAD, 0)
-    note:SetHeight(190)
+    note:SetPoint("TOPLEFT", loot, "BOTTOMLEFT", 0, -GAP)
+    note:SetPoint("RIGHT", page, "CENTER", -GAP / 2, 0)
+    note:SetHeight(200)
     local resend = W.Button(note, "Resend", nil, function() ART.Notes.Resend() end, 26)
     resend:SetPoint("BOTTOMLEFT", 18, 16)
     local postNote = W.Button(note, "Post in raid chat", nil, function()
@@ -128,12 +264,12 @@ Main.RegisterPage("home", function(page)
     ART.Notes.OnChange(function() if page:IsShown() then refreshNote() end end)
 
     local pulls = W.Card(page, "Pulls tonight", "Pull log", go("pulllog"))
-    pulls:SetPoint("TOPLEFT", readiness, "BOTTOMLEFT", 0, -GAP)
-    pulls:SetPoint("TOPRIGHT", readiness, "BOTTOMRIGHT", 0, -GAP)
-    pulls:SetHeight(160)
-    -- The last three pulls of tonight: #, boss, combat time, result.
+    pulls:SetPoint("TOPLEFT", note, "TOPRIGHT", GAP, 0)
+    pulls:SetPoint("TOPRIGHT", loot, "BOTTOMRIGHT", 0, -GAP)
+    pulls:SetHeight(200)
+    -- The last pulls of tonight: #, boss, combat time, result.
     local pullRows = {}
-    for i = 1, 3 do
+    for i = 1, PULL_ROWS do
         local r = CreateFrame("Frame", nil, pulls)
         r:SetHeight(24)
         r:SetPoint("TOPLEFT", 18, -40 - (i - 1) * 30)
@@ -167,38 +303,15 @@ Main.RegisterPage("home", function(page)
     end
     ART.PullLog.OnChange(function() if page:IsShown() then refreshPulls() end end)
 
-    local attendance = W.Card(page, "Attendance", "Export", go("attendance"))
-    attendance:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -GAP)
-    attendance:SetPoint("TOPRIGHT", note, "BOTTOMRIGHT", 0, -GAP)
-    attendance:SetHeight(160)
-    attendance.body:SetText("In raid, bench and late arrivals, with an export.\n\n|cff7c858fArrives with Attendance.|r")
-
-    local cds = W.Card(page, "Cooldowns & battle res", nil, nil, true)
-    cds:SetPoint("TOPLEFT", pulls, "BOTTOMLEFT", 0, -GAP)
-    cds:SetPoint("RIGHT", -PAD, 0)
-    cds:SetHeight(76)
-    cds.body:ClearAllPoints()
-    cds.body:SetPoint("TOPLEFT", 18, -40)
-    cds.body:SetPoint("RIGHT", -150, 0)
-    cds.body:SetTextColor(ART.Theme:Color("text"))
-    local probeBtn = W.Button(cds, "Run probe", nil, function()
-        ART.Probe.ArmCombat()
-        Main.Refresh()
-    end)
-    probeBtn:SetPoint("RIGHT", -18, 0)
+    function layout()
+        setHeight(24 + (readiness:GetHeight() or 0) + GAP + (loot:GetHeight() or 0) + GAP + 200 + 24)
+    end
 
     return function()
         refreshNote()
         refreshReadiness()
+        refreshLoot()
         refreshPulls()
-        local state = ART.Probe.CombatState()
-        if state == "armed" then
-            cds.body:SetText("Combat probe is armed: fight something in a dungeon, then /reload and send the SavedVariables file.")
-        elseif state == "done" then
-            cds.body:SetText("Combat probe recorded. /reload and send the SavedVariables file to see what Forever allows.")
-        else
-            cds.body:SetText("Waiting for probe results. Run the probe, then fight something in a dungeon.")
-        end
-        probeBtn:SetDisabled(state == "armed" and "The probe is already waiting for combat." or nil)
+        layout()
     end
 end)

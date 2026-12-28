@@ -29,6 +29,12 @@ local KINDS = {
     { id = "freedom", on = "freedomGlow", words = "freedomWords", seconds = "requestSeconds", sound = "freedomSound", class = "PALADIN", spells = { 1044 }, spell = "Blessing of Freedom", color = { 0.35, 1, 0.4 }, asks = "Blessing of Freedom" },
     { id = "fearward", on = "fearwardGlow", words = "fearwardWords", seconds = "requestSeconds", sound = "fearwardSound", class = "PRIEST", spells = { 6346 }, spell = "Fear Ward", color = { 0.72, 0.45, 1 }, asks = "Fear Ward" },
 }
+-- /art cd debug: say where a call stops, for what the game holds back in combat.
+local function note(text, ...)
+    if not settings().cooldownDebug then return end
+    local where = InCombatLockdown() and "in combat" or "out of combat"
+    ART:Print("|cff9b9b9bcall (" .. where .. "):|r " .. text:format(...))
+end
 local BY_ID = {}
 for _, k in ipairs(KINDS) do BY_ID[k.id] = k end
 Glow.KINDS = KINDS
@@ -175,8 +181,10 @@ end
 
 -- The visible frames that show `unit`: the biggest ones, a frame inside another one is part of it.
 function Glow.FindFrames(unit, withPlayer)
-    local candidates = {}
-    for _, f in ipairs(known) do pcall(inspect, f, unit, candidates, withPlayer) end
+    local candidates, unread = {}, 0
+    for _, f in ipairs(known) do
+        if not pcall(inspect, f, unit, candidates, withPlayer) then unread = unread + 1 end
+    end
     table.sort(candidates, function(a, b) return a.w * a.h > b.w * b.h end)
     local out, kept = {}, {}
     for _, c in ipairs(candidates) do
@@ -187,7 +195,7 @@ function Glow.FindFrames(unit, withPlayer)
             out[#out + 1] = c.frame
         end
     end
-    return out
+    return out, unread
 end
 
 --------------------------------------------------------------------------------
@@ -250,7 +258,9 @@ end
 -- Puts the glow on the frames of the entry's unit. Returns how many frames were found.
 local function show(entry)
     release(entry)
-    for _, f in ipairs(Glow.FindFrames(entry.unit, entry.test)) do
+    local frames, unread = Glow.FindFrames(entry.unit, entry.test)
+    entry.unread = unread
+    for _, f in ipairs(frames) do
         local g = table.remove(pool) or newGlow()
         attach(g, f)
         paint(g, BY_ID[entry.kind].color)
@@ -345,7 +355,9 @@ function Glow.Request(name, test, kind, direct)
     entry.expires = GetTime() + (settings()[k.seconds] or 30)
     active[key] = entry
     soundFor(k, direct)
-    entry.tell = show(entry) == 0 -- said after the scan, if it finds no frame either
+    local found = show(entry)
+    entry.tell = found == 0 -- said after the scan, if it finds no frame either
+    note("%s from %s: %d raid frame(s) lit, %d frame(s) the game would not let us read", k.id, (name:gsub("%-.*$", "")), found, entry.unread or 0)
     ticker = ticker or C_Timer.NewTicker(0.5, function() ART:Call("summon glow", tick) end)
     Glow.Scan()
     return true
@@ -410,7 +422,14 @@ function Glow.Ask(name, kind)
     local key = kind .. "|" .. (ART.Compat.NameKey(name) or "")
     if lastAsk[key] and GetTime() - lastAsk[key] < 3 then return false end
     lastAsk[key] = GetTime()
+    if ART.Comm.Locked() then
+        ART:Print("The game does not let addons send messages during this fight.")
+        return false
+    end
+    local refused = ART.Comm.failures or 0
     ART.Comm.Send("ASK", kind .. "|" .. name)
+    if (ART.Comm.failures or 0) > refused then note("the game refused to send the message (code %s)", tostring(ART.Comm.lastFailure)) end
+    note("asked %s for %s by addon message", (name:gsub("%-.*$", "")), kind)
     local short = name:gsub("%-.*$", "")
     ART:Print(("Asked %s for %s."):format(short, k.asks))
     waiting[key] = true
@@ -427,6 +446,7 @@ ART.Comm.Register("ASK", function(sender, payload)
     local k = BY_ID[kind]
     if not k then return end
     if ART.Compat.NameKey(target) ~= ART.Compat.NameKey(ART.Compat.PlayerName()) then return end
+    note("%s asked us for %s by addon message", (sender:gsub("%-.*$", "")), kind)
     local got = settings()[k.on] and Glow.Request(sender, nil, kind, true)
     ART.Comm.Send("ASKD", ("%s|%s|%s"):format(kind, got and "ok" or "off", sender))
 end)
@@ -468,6 +488,7 @@ local function onChat(_, text, sender)
     if not enabled() then return end
     if issecretvalue and (issecretvalue(text) or issecretvalue(sender)) then
         hidden = true
+        note("a chat message was hidden by the game")
         return
     end
     if type(text) ~= "string" or type(sender) ~= "string" then return end

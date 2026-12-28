@@ -303,7 +303,9 @@ end)
 
 -- Raid announcements: the calls people make in chat (Innervate, BoP, summon) and what Arbiter does with them.
 Main.RegisterPage("announce", function(outer)
-    local page, setHeight = W.ScrollBody(outer, ROW)
+    local body = Main.Warning(outer, "Restricted in combat: the game hides chat from addons, so code words only work out of combat. "
+        .. "Asking by click does not get through during boss fights.")
+    local page, setHeight = W.ScrollBody(body, ROW)
     local p = newPage(page, WIDE_X)
 
     -- a label with the spell's own icon in front

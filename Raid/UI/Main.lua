@@ -32,7 +32,7 @@ Main.NAV = {
         { id = "groups", label = "Groups", tabs = { { "groups", "Groups" } } },
         { id = "encounter", label = "Encounter", tabs = { { "marks", "Marks" }, { "timers", "Timers" }, { "pulllog", "Pull log" },
             { "bres", "Battle res" }, { "attendance", "Attendance" } } },
-        { id = "consumes", label = "Consumes", tabs = { { "consumes", "Consumes" } } },
+        { id = "consumes", label = "Consumes", tabs = { { "consumes", "Consumes" }, { "reminder", "Reminder" } } },
         { id = "announce", label = "Raid announcements", tabs = { { "announce", "Calls" } } },
         { id = "raidcd", label = "Raid Cooldowns", tabs = { { "cooldowns", "Cooldowns" } } },
         { id = "macros", label = "Macros", tabs = { { "macros", "Macros" } } },
@@ -102,6 +102,21 @@ local COMING = {
 local frame, content, header, navButtons, tabStrip, tabButtons
 local pages = {}      -- [id] = { build = fn(parent) -> refresh fn, frame, refresh }
 local current
+
+-- A red line at the top of a page for what the game does not allow. Returns the frame for the rest of the page.
+function Main.Warning(outer, text)
+    local warning = W.Text(outer, -1, "text")
+    warning:SetPoint("TOPLEFT", 20, -12)
+    warning:SetPoint("TOPRIGHT", -20, -12)
+    warning:SetJustifyH("LEFT")
+    warning:SetWordWrap(true)
+    warning:SetTextColor(0.95, 0.35, 0.3)
+    warning:SetText(text)
+    local body = CreateFrame("Frame", nil, outer)
+    body:SetPoint("TOPLEFT", 0, -48)
+    body:SetPoint("BOTTOMRIGHT")
+    return body
+end
 
 function Main.RegisterPage(id, build)
     pages[id] = { build = build }
