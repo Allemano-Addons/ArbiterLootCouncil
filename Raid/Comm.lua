@@ -58,6 +58,7 @@ local function pump()
         tremove(queue, 1)
         tokens = tokens - 1
         if result ~= nil and result ~= 0 and result ~= true then
+            Comm.failures = (Comm.failures or 0) + 1
             debug("send failed (%s) on %s", tostring(result), tostring(m.channel))
         end
     end

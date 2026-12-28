@@ -17,23 +17,31 @@ ART.SummonGlow = Glow
 local EVENTS = { "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
     "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER" }
 local function settings() return ART.db and ART.db.settings or {} end
+-- Off: no chat is read, no frames are looked for and nothing is sent.
+local function enabled() return settings().announceEnabled ~= false end
 
 -- words = the setting with the code words, seconds = the setting with how long it glows.
 local KINDS = {
     { id = "summon", on = "summonGlow", words = "summonWords", seconds = "summonSeconds", sound = "summonSound", color = { 1, 0.82, 0.15 }, asks = "a summon" },
     { id = "innervate", on = "innervateGlow", words = "innervateWords", seconds = "requestSeconds", sound = "innervateAlert", class = "DRUID", spells = { 29166 }, spell = "Innervate", color = { 0.25, 0.65, 1 }, asks = "Innervate" },
     { id = "bop", on = "bopGlow", words = "bopWords", seconds = "requestSeconds", sound = "bopAlert", class = "PALADIN", spells = { 1022, 5599, 10278 }, spell = "Blessing of Protection", color = { 1, 0.45, 0.75 }, asks = "Blessing of Protection" },
+    { id = "pi", on = "piGlow", words = "piWords", seconds = "requestSeconds", sound = "piSound", class = "PRIEST", spells = { 10060 }, spell = "Power Infusion", color = { 1, 1, 1 }, asks = "Power Infusion" },
+    { id = "freedom", on = "freedomGlow", words = "freedomWords", seconds = "requestSeconds", sound = "freedomSound", class = "PALADIN", spells = { 1044 }, spell = "Blessing of Freedom", color = { 0.35, 1, 0.4 }, asks = "Blessing of Freedom" },
+    { id = "fearward", on = "fearwardGlow", words = "fearwardWords", seconds = "requestSeconds", sound = "fearwardSound", class = "PRIEST", spells = { 6346 }, spell = "Fear Ward", color = { 0.72, 0.45, 1 }, asks = "Fear Ward" },
 }
 local BY_ID = {}
 for _, k in ipairs(KINDS) do BY_ID[k.id] = k end
 Glow.KINDS = KINDS
 
--- Our two voice calls (Media\Sounds) and some of the game's own sounds: the sound kit by name, its number
+-- Our voice calls (Media\Sounds) and some of the game's own sounds: the sound kit by name, its number
 -- as a fallback.
 local SOUNDS = {
     { value = "off", label = "Off" },
     { value = "voice_innervate", label = "Voice: Innervate", file = "Innervate-Jessica.ogg" },
     { value = "voice_bop", label = "Voice: BoP", file = "Bopp-Jessica.ogg" },
+    { value = "voice_pi", label = "Voice: Power Infusion", file = "Power Infusion PI.ogg" },
+    { value = "voice_freedom", label = "Voice: Freedom", file = "Freedom.ogg" },
+    { value = "voice_fearward", label = "Voice: Fear Ward", file = "Fear Ward.ogg" },
     { value = "raidwarning", label = "Raid warning", kit = "RAID_WARNING", id = 8959 },
     { value = "readycheck", label = "Ready check", kit = "READY_CHECK", id = 8960 },
     { value = "alarm", label = "Alarm clock", kit = "ALARM_CLOCK_WARNING_3", id = 12889 },
@@ -327,7 +335,7 @@ end
 -- `direct`: whispered to us, so it is ours to answer and we hear it whatever our class.
 function Glow.Request(name, test, kind, direct)
     local k = BY_ID[kind or "summon"]
-    if not k then return false end
+    if not (k and enabled()) then return false end
     local unit = ART.Compat.UnitForName(name)
     if not unit then return false end
     local key = ART.Compat.NameKey(name)
@@ -363,7 +371,7 @@ local function secret(v) return issecretvalue ~= nil and issecretvalue(v) end
 local casting = {} -- [castGUID] = { kind, target }
 
 ART:RegisterEvent("UNIT_SPELLCAST_SENT", function(_, unit, target, guid, spellId)
-    if unit ~= "player" or secret(target) or secret(guid) or secret(spellId) then return end
+    if not enabled() or unit ~= "player" or secret(target) or secret(guid) or secret(spellId) then return end
     if type(target) ~= "string" or target == "" or not guid then return end
     for _, k in ipairs(KINDS) do
         if isSpell(k, spellId) then casting[guid] = { kind = k.id, target = target } end
@@ -371,7 +379,7 @@ ART:RegisterEvent("UNIT_SPELLCAST_SENT", function(_, unit, target, guid, spellId
 end)
 
 ART:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, guid)
-    if unit ~= "player" or secret(guid) or not guid then return end
+    if not enabled() or unit ~= "player" or secret(guid) or not guid then return end
     local cast = casting[guid]
     if not cast then return end
     casting[guid] = nil
@@ -382,6 +390,60 @@ end)
 ART.Comm.Register("RGT", function(sender, payload)
     local kind, target = payload:match("^(%a+)|(.+)$")
     if kind then Glow.Taken(target, kind, sender) end
+end)
+
+--------------------------------------------------------------------------------
+-- Asking one player, without chat: an addon message only their Arbiter answers (a click in Raid Cooldowns).
+--------------------------------------------------------------------------------
+local lastAsk = {} -- [kind|name] = when
+local waiting = {} -- [kind|name] = true until they answer
+local ANSWER_WAIT = 4
+
+-- Returns true when the request was sent.
+function Glow.Ask(name, kind)
+    local k = BY_ID[kind]
+    if not (k and name and IsInGroup()) then return false end
+    if not enabled() then
+        ART:Print("Raid announcements are turned off.")
+        return false
+    end
+    local key = kind .. "|" .. (ART.Compat.NameKey(name) or "")
+    if lastAsk[key] and GetTime() - lastAsk[key] < 3 then return false end
+    lastAsk[key] = GetTime()
+    ART.Comm.Send("ASK", kind .. "|" .. name)
+    local short = name:gsub("%-.*$", "")
+    ART:Print(("Asked %s for %s."):format(short, k.asks))
+    waiting[key] = true
+    C_Timer.After(ANSWER_WAIT, function()
+        if not waiting[key] then return end
+        waiting[key] = nil
+        ART:Print(("No answer from %s. They may not have this version of Arbiter, or the game stopped the message."):format(short))
+    end)
+    return true
+end
+
+ART.Comm.Register("ASK", function(sender, payload)
+    local kind, target = payload:match("^(%a+)|(.+)$")
+    local k = BY_ID[kind]
+    if not k then return end
+    if ART.Compat.NameKey(target) ~= ART.Compat.NameKey(ART.Compat.PlayerName()) then return end
+    local got = settings()[k.on] and Glow.Request(sender, nil, kind, true)
+    ART.Comm.Send("ASKD", ("%s|%s|%s"):format(kind, got and "ok" or "off", sender))
+end)
+
+ART.Comm.Register("ASKD", function(sender, payload)
+    local kind, state, target = payload:match("^(%a+)|(%a+)|(.+)$")
+    local k = BY_ID[kind]
+    if not k or ART.Compat.NameKey(target) ~= ART.Compat.NameKey(ART.Compat.PlayerName()) then return end
+    local key = kind .. "|" .. (ART.Compat.NameKey(sender) or "")
+    if not waiting[key] then return end
+    waiting[key] = nil
+    local short = sender:gsub("%-.*$", "")
+    if state == "ok" then
+        ART:Print(("%s got your request for %s."):format(short, k.asks))
+    else
+        ART:Print(("%s has turned %s calls off."):format(short, k.asks))
+    end
 end)
 
 -- The request a chat message asks for: the whole message must be one of its words (any case, a "!" or
@@ -403,6 +465,7 @@ end
 local hidden, toldHidden
 
 local function onChat(_, text, sender)
+    if not enabled() then return end
     if issecretvalue and (issecretvalue(text) or issecretvalue(sender)) then
         hidden = true
         return
@@ -424,7 +487,7 @@ for _, event in ipairs(EVENTS) do ART:RegisterEvent(event, onChat) end
 -- A code word whispered to one player: only that player sees the glow, for an assigned Innervate or BoP.
 -- (Request ignores anybody who is not in the group.)
 ART:RegisterEvent("CHAT_MSG_WHISPER", function(_, text, sender)
-    if not settings().glowWhispers then return end
+    if not (enabled() and settings().glowWhispers) then return end
     if issecretvalue and (issecretvalue(text) or issecretvalue(sender)) then
         hidden = true
         return
@@ -437,7 +500,7 @@ end)
 -- Find the raid frames ahead of time, so the first call of a raid already knows where they are.
 local scanSoon
 local function scanLater()
-    if scanSoon or not IsInGroup() then return end
+    if scanSoon or not (enabled() and IsInGroup()) then return end
     scanSoon = true
     C_Timer.After(3, function()
         scanSoon = false
@@ -446,6 +509,19 @@ local function scanLater()
 end
 ART:RegisterEvent("PLAYER_ENTERING_WORLD", scanLater)
 ART:RegisterEvent("GROUP_ROSTER_UPDATE", scanLater)
+
+-- Turned off: what is glowing goes away at once.
+ART:OnSettingChanged(function(key)
+    if key ~= "announceEnabled" then return end
+    if enabled() then return scanLater() end
+    local keys = {}
+    for k in pairs(active) do keys[#keys + 1] = k end
+    for _, k in ipairs(keys) do drop(k) end
+    if ticker then
+        ticker:Cancel()
+        ticker = nil
+    end
+end)
 
 -- A test on your own frame.
 ART:AddSlashCommand("summonglow", function(arg)
@@ -457,7 +533,7 @@ end, "light up your own frame, to see the glow (/art summonglow innervate or bop
 -- fight, where the game refuses chat from addons; once per summon.
 local lastAnnounce
 ART:RegisterEvent("CONFIRM_SUMMON", function()
-    if not settings().summonAnnounce or not IsInGroup() or InCombatLockdown() then return end
+    if not (enabled() and settings().summonAnnounce) or not IsInGroup() or InCombatLockdown() then return end
     if lastAnnounce and GetTime() - lastAnnounce < 30 then return end
     local channel = ART.Compat.GroupChatChannel()
     if not channel then return end

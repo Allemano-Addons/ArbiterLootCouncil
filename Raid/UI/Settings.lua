@@ -25,6 +25,15 @@ local function newPage(page, controlX)
         W.OnAccent(function(r, g, b) fs:SetTextColor(r, g, b) end)
         self.y = self.y + 26
     end
+    -- A line between two groups of settings, as wide as the controls reach.
+    function p:Line()
+        local line = page:CreateTexture(nil, "ARTWORK")
+        line:SetHeight(1)
+        line:SetColorTexture(Theme:Color("line"))
+        line:SetPoint("TOPLEFT", LABEL_X, -(self.y + 4))
+        line:SetPoint("TOPRIGHT", page, "TOPLEFT", controlX + 290, -(self.y + 4))
+        self.y = self.y + 14
+    end
     -- `x` moves one row's control (and so the width of its help text).
     function p:Row(label, help, control, offsetY, x)
         x = x or controlX
@@ -297,6 +306,15 @@ Main.RegisterPage("announce", function(outer)
     local page, setHeight = W.ScrollBody(outer, ROW)
     local p = newPage(page, WIDE_X)
 
+    -- a label with the spell's own icon in front
+    local function spellLabel(id, text)
+        local _, texture = ART.Compat.SpellInfo(id)
+        if not texture then return text end
+        return ("|T%s:16:16:0:0:64:64:5:59:5:59|t  %s"):format(texture, text)
+    end
+
+    p:Toggle("Raid announcements enabled", "Off: no chat is read, nothing glows or sounds and nothing is sent.", "announceEnabled")
+
     -- A box for the code words of one request; saved when it is left.
     local function words(label, help, key)
         local box = W.EditBox(page, "off", 26)
@@ -331,22 +349,32 @@ Main.RegisterPage("announce", function(outer)
 
     p:Heading("Raid frame glow")
     p:Toggle("Listen to whispers", "A code word whispered to you by somebody in the group counts too, and only you see it.", "glowWhispers")
-    p:Toggle("Hear all calls", "Off: the Innervate sound is for druids and the BoP sound for paladins. Turn on as raid leader or to test.", "hearAllCalls")
-    p:Toggle("Innervate calls", "Off: no glow and no sound for Innervate.", "innervateGlow")
+    p:Toggle("Hear all calls", "Off: each sound is only for the class that can answer (druids, paladins, priests). Turn on as raid leader or to test.", "hearAllCalls")
+    p:Line()
+    p:Toggle(spellLabel(29166, "Innervate calls"), "Off: no glow and no sound for Innervate.", "innervateGlow")
     words("Innervate words", "Written alone in party or raid chat: a blue glow on their frame. Comma separated, empty is off.", "innervateWords")
     sound("Innervate sound", "innervateAlert")
-    p:Toggle("BoP calls", "Off: no glow and no sound for BoP.", "bopGlow")
+    p:Line()
+    p:Toggle(spellLabel(1022, "BoP calls"), "Off: no glow and no sound for BoP.", "bopGlow")
     words("BoP words", "The same, in pink.", "bopWords")
     sound("BoP sound", "bopAlert")
+    for _, call in ipairs({ { "Power Infusion", "pi", 10060 }, { "Freedom", "freedom", 1044 }, { "Fear Ward", "fearward", 6346 } }) do
+        p:Line()
+        p:Toggle(spellLabel(call[3], call[1] .. " calls"), "Off: no glow and no sound for " .. call[1] .. ".", call[2] .. "Glow")
+        words(call[1] .. " words", "Comma separated.", call[2] .. "Words")
+        sound(call[1] .. " sound", call[2] .. "Sound")
+    end
+    p:Line()
     local requestTime = W.Slider(page, 5, 60, 5, 200, function(v) return v .. " s" end,
         function(v) ART:SetSetting("requestSeconds", v) end)
     requestTime.refresh = function() requestTime:Set(ART.db.settings.requestSeconds or 15) end
-    p:Row("Innervate and BoP last", nil, requestTime, 8)
+    p:Row("A call lasts", "All but summons.", requestTime, 8)
 
     p:Heading("Summons")
-    p:Toggle("Glow on summon words", "Their raid frame glows yellow, so you see who to summon.", "summonGlow")
+    p:Toggle(spellLabel(698, "Glow on summon words"), "Their raid frame glows yellow, so you see who to summon.", "summonGlow")
     words("Summon words", "Comma separated.", "summonWords")
     sound("Summon sound", "summonSound")
+    p:Line()
     local glowTime = W.Slider(page, 10, 120, 5, 200, function(v) return v .. " s" end,
         function(v) ART:SetSetting("summonSeconds", v) end)
     glowTime.refresh = function() glowTime:Set(ART.db.settings.summonSeconds or 30) end

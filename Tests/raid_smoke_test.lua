@@ -498,7 +498,7 @@ step("sidebar: a short menu, the pages as tabs, tools not built left out", funct
     end
     local count = 0
     for _ in pairs(entries) do count = count + 1 end
-    assert(count == 14, "sidebar entries: " .. count)
+    assert(count == 16, "sidebar entries: " .. count)
     assert(tabs.lootversions, "Versions under Settings")
     assert(tabs.summons == nil and tabs.buffs == nil and tabs.attendance == nil, "unbuilt tools should not be listed")
     assert(tabs.notes and tabs.raidcheck and tabs.loot and tabs.sr_import, "built tools have a tab")
@@ -665,7 +665,9 @@ step("summon glow: 123 in the group chat lights up the frame", function()
     sent = {}
     fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 10278)
     assert(not Glow.Active()["whissel ljud"], "our own cast ends it")
-    assert(sent[1] and sent[1].text:find("RGT|", 1, true) and sent[1].text:find("bop|Whissel Ljud", 1, true), "and is told to the group")
+    local told
+    for _, m in ipairs(sent) do told = told or (m.text:find("RGT|", 1, true) and m.text:find("bop|Whissel Ljud", 1, true)) end
+    assert(told, "and is told to the group")
     fire("CHAT_MSG_RAID", "iv", "Kogosh Boll-Realm")
     fire("CHAT_MSG_ADDON", "ART", "1|RGT|7|1|1|bop|Kogosh Boll", "RAID", "Somebody-Realm")
     assert(Glow.Active()["kogosh boll"], "another spell does not end it")
@@ -816,6 +818,207 @@ step("speed timer: first pull to last boss, records, reset", function()
     instance[1], instance[2], instance[3] = oldInstance[1], oldInstance[2], oldInstance[3]
     GetNumSavedInstances, GetSavedInstanceInfo = nil, nil
     while #ART.db.pulls > pullsBefore do table.remove(ART.db.pulls) end
+end)
+step("raid cooldowns: own casts, others' reports, the list; more calls", function()
+    local CD, Glow = ART.Cooldowns, ART.SummonGlow
+    assert(Glow.KindFor("PI") == "pi" and Glow.KindFor("bof") == "freedom" and Glow.KindFor("ward") == "fearward", "new calls")
+    local size, raid = partySize, inRaid
+    inRaid, partySize = false, 3
+    local realName, realSub = UnitName, GetNumSubgroupMembers
+    GetNumSubgroupMembers = function() return 1 end
+    UnitName = function(u) if u == "party1" then return "Priesty Test" end return realName(u) end
+    sent = {}
+    IsPlayerSpell = function(id) return id == 29166 end
+    ART.db.settings.cooldownSpells.bop = false -- an earlier step cast it
+    CD.Report()
+    assert(sent[1] and sent[1].text:find("innervate:0", 1, true), "we say what we have")
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c1", 29166)
+    fire("CHAT_MSG_ADDON", "ART", "1|CDS|3|1|1|pi:120,nonsense:5", "PARTY", "Priesty Test-Realm")
+    local rows = CD.Rows()
+    assert(#rows == 2, "two rows: " .. #rows)
+    assert(rows[1].spell.key == "innervate" and rows[1].left > 300, "our own cast")
+    assert(rows[2].spell.key == "pi" and rows[2].left > 100, "a report from the group")
+    assert(_G.ArbiterCooldowns and _G.ArbiterCooldowns:IsShown(), "on screen")
+    fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "c2", 6346)
+    ART.db.settings.cooldownSpells.fearward = true
+    assert(#CD.Rows() == 3, "a seen cast counts too")
+    ART.db.settings.cooldownSpells.fearward = false
+    ART:SetSetting("raidCooldowns", false)
+    assert(not _G.ArbiterCooldowns:IsShown(), "off")
+    CD.Test()
+    assert(_G.ArbiterCooldowns:IsShown(), "test mode")
+    CD.Test()
+    ART:SetSetting("raidCooldowns", true)
+    ART.Main.Toggle("cooldowns")
+    ART.Main.Toggle("cooldowns")
+    IsPlayerSpell = nil
+    ART.db.settings.cooldownSpells.bop = true
+    UnitName, GetNumSubgroupMembers = realName, realSub
+    inRaid, partySize = raid, size
+    advance(400)
+    sent = {}
+end)
+step("cooldown columns and the macros page", function()
+    local CD = ART.Cooldowns
+    ART:SetSetting("cooldownColumns", 3)
+    ART.db.settings.cooldownColumn.bop = 3
+    ART.db.settings.cooldownColumn.pi = 9
+    assert(CD.ColumnOf("bop") == 3 and CD.ColumnOf("pi") == 3 and CD.ColumnOf("innervate") == 1, "columns")
+    local size, raid = partySize, inRaid
+    CD.Test()
+    assert(_G.ArbiterCooldowns:IsShown(), "test with columns")
+    CD.Test()
+    ART.Main.Show("cooldowns")
+    ART:SetSetting("cooldownColumns", 1)
+    ART.db.settings.cooldownColumn = {}
+    assert(CD.ColumnOf("bop") == 1)
+    local made = {}
+    CreateMacro = function(name, _, body) made[name] = body return 1 end
+    EditMacro = function() return 1 end
+    GetMacroIndexByName = function(name) return made[name] and 1 or 0 end
+    ART.Main.Show("macros")
+    assert(ART.Macros.Create(ART.Macros.list[1]))
+    assert(made["A: Innervate"] == "/ra inner", "macro body: " .. tostring(made["A: Innervate"]))
+    for _, m in ipairs(ART.Macros.list) do assert(#("A: " .. m.name) <= 16, "name too long: " .. m.name) end
+    ART.Main.Toggle("macros")
+    CreateMacro, EditMacro, GetMacroIndexByName = nil, nil, nil
+    partySize, inRaid = size, raid
+end)
+step("asking a player: the click sends it, only they glow", function()
+    local size, raid = partySize, inRaid
+    inRaid, partySize = false, 3
+    local realName, realSub = UnitName, GetNumSubgroupMembers
+    GetNumSubgroupMembers = function() return 1 end
+    UnitName = function(u) if u == "party1" then return "Priesty Test" end return realName(u) end
+    advance(60)
+    sent = {}
+    assert(ART.SummonGlow.Ask("Priesty Test", "pi"), "asked")
+    assert(sent[1] and sent[1].text:find("ASK|", 1, true) and sent[1].text:find("pi|Priesty Test", 1, true), "sent")
+    assert(not ART.SummonGlow.Ask("Priesty Test", "pi"), "not twice in a row")
+    local key = ART.Compat.NameKey("Priesty Test")
+    fire("CHAT_MSG_ADDON", "ART", "1|ASK|7|1|1|pi|Somebody Else", "PARTY", "Priesty Test-Realm")
+    assert(not ART.SummonGlow.Active()[key], "not for us")
+    fire("CHAT_MSG_ADDON", "ART", "1|ASK|8|1|1|pi|" .. ART.Compat.PlayerName(), "PARTY", "Priesty Test-Realm")
+    assert(ART.SummonGlow.Active()[key], "for us: it glows")
+    UnitName, GetNumSubgroupMembers = realName, realSub
+    inRaid, partySize = raid, size
+    advance(400)
+    sent = {}
+end)
+step("off switches, bar height and shared macros", function()
+    local CD, Glow, Macros = ART.Cooldowns, ART.SummonGlow, ART.Macros
+    local size, raid = partySize, inRaid
+    inRaid, partySize = false, 3
+    local realName, realSub = UnitName, GetNumSubgroupMembers
+    GetNumSubgroupMembers = function() return 1 end
+    UnitName = function(u) if u == "party1" then return "Priesty Test" end return realName(u) end
+    advance(60)
+    ART:SetSetting("announceEnabled", false)
+    assert(not Glow.Request("Priesty Test", nil, "pi"), "announcements off: no glow")
+    sent = {}
+    assert(not Glow.Ask("Priesty Test", "pi") and #sent == 0, "announcements off: nothing sent")
+    ART:SetSetting("announceEnabled", true)
+    ART:SetSetting("cooldownsEnabled", false)
+    sent = {}
+    CD.Report()
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c9", 29166)
+    fire("CHAT_MSG_ADDON", "ART", "1|CDS|30|1|1|pi:120", "PARTY", "Priesty Test-Realm")
+    assert(#sent == 0 and #CD.Rows() == 0, "cooldowns off: nothing")
+    ART:SetSetting("cooldownsEnabled", true)
+    ART:SetSetting("cooldownRowHeight", 28)
+    CD.Test()
+    assert(_G.ArbiterCooldowns:IsShown(), "taller bars")
+    CD.Test()
+    ART:SetSetting("cooldownRowHeight", 17)
+    fire("CHAT_MSG_ADDON", "ART", "1|MAC|31|1|1|WARRIOR|132333|Shout|/cast Battle Shout\n/run x()", "PARTY", "Priesty Test-Realm")
+    fire("CHAT_MSG_ADDON", "ART", "1|MAC|32|1|1|WARRIOR|1|Stranger|/dance", "PARTY", "Nobody Atall-Realm")
+    assert(#Macros.List("all") == #Macros.list + 1, "one shared macro, from the group only")
+    local warrior = #Macros.List("WARRIOR")
+    Macros.Remove(Macros.List("all")[#Macros.list + 1].shared)
+    assert(#Macros.List("WARRIOR") == warrior - 1, "shared under the sharer's class")
+    assert(#Macros.List("ask") == 6 and #Macros.List("leader") == 4, "groups")
+    local first = Macros.list[1]
+    Macros.SetText(first, "/ra inner please")
+    assert(Macros.Text(first) == "/ra inner please" and Macros.Edited(first), "edited")
+    ART.Main.Show("macros")
+    Macros.SetText(first, first.body())
+    assert(not Macros.Edited(first), "back to the original")
+    local sections = Macros.Sections("all")
+    assert(sections[1].title == "Ask for a buff" and #sections[1].list == 6 and #sections >= 7, "a heading per group")
+    assert(#Macros.Sections("shared") == 0 and #Macros.Sections("WARLOCK") >= 1, "shared and class")
+    local names = {}
+    for _, m in ipairs(Macros.list) do
+        assert(#("A: " .. m.name) <= 16 and not names[m.name], "macro name: " .. m.name)
+        names[m.name] = true
+        assert(#m.body() <= 255, "macro too long: " .. m.name)
+    end
+    fire("CHAT_MSG_ADDON", "ART", "1|MAC|33|1|1|WARRIOR|132333|Shout|/cast Battle Shout\n/run x()", "PARTY", "Priesty Test-Realm")
+    ART.Main.Show("macros")
+    GetMacroInfo = function() return "Mine", 1, "/wave" end
+    sent = {}
+    assert(Macros.Share(1))
+    assert(sent[1] and sent[1].text:find("MAC|", 1, true) and sent[1].text:find("Mine|/wave", 1, true), "shared")
+    local all = Macros.List("all")
+    assert(all[#all].title == "Mine  (shared by you)", "our own is listed")
+    ART.Main.Show("macros")
+    Macros.Remove(all[#all].shared)
+    GetMacroInfo = nil
+    Macros.Remove(Macros.List("all")[#Macros.list + 1].shared)
+    assert(#Macros.List("all") == #Macros.list, "removed")
+    ART.Main.Toggle("macros")
+    UnitName, GetNumSubgroupMembers = realName, realSub
+    inRaid, partySize = raid, size
+    advance(400)
+    sent = {}
+end)
+step("dead players, the answer to a request, lock and debug", function()
+    local CD, Glow = ART.Cooldowns, ART.SummonGlow
+    local size, raid = partySize, inRaid
+    inRaid, partySize = false, 3
+    local realName, realSub = UnitName, GetNumSubgroupMembers
+    GetNumSubgroupMembers = function() return 1 end
+    UnitName = function(u) if u == "party1" then return "Priesty Test" end return realName(u) end
+    UnitIsDeadOrGhost = function(u) return u == "party1" end
+    advance(60)
+    CD.ToggleDebug()
+    fire("CHAT_MSG_ADDON", "ART", "1|CDS|40|1|1|pi:0", "PARTY", "Priesty Test-Realm")
+    local rows = CD.Rows()
+    assert(#rows >= 1 and rows[#rows].out == "dead", "marked dead")
+    CD.ToggleDebug()
+    ART:SetSetting("cooldownLocked", true)
+    ART:SetSetting("cooldownClickThrough", true)
+    ART:SetSetting("cooldownLocked", false)
+    ART:SetSetting("cooldownClickThrough", false)
+    sent = {}
+    assert(Glow.Ask("Priesty Test", "pi"))
+    fire("CHAT_MSG_ADDON", "ART", "1|ASKD|41|1|1|pi|ok|" .. ART.Compat.PlayerName(), "PARTY", "Priesty Test-Realm")
+    sent = {}
+    fire("CHAT_MSG_ADDON", "ART", "1|ASK|42|1|1|pi|" .. ART.Compat.PlayerName(), "PARTY", "Priesty Test-Realm")
+    advance(2)
+    local answered
+    for _, m in ipairs(sent) do answered = answered or m.text:find("ASKD|", 1, true) end
+    assert(answered, "we answer a request")
+    UnitIsDeadOrGhost = nil
+    UnitName, GetNumSubgroupMembers = realName, realSub
+    inRaid, partySize = raid, size
+    advance(400)
+    sent = {}
+end)
+step("cooldowns: many asking get one answer", function()
+    local size, raid = partySize, inRaid
+    inRaid, partySize = false, 3
+    advance(60)
+    IsPlayerSpell = function(id) return id == 29166 end
+    sent = {}
+    for i = 1, 10 do fire("CHAT_MSG_ADDON", "ART", "1|CDQ|" .. (60 + i) .. "|1|1|", "PARTY", "Priesty Test-Realm") end
+    advance(10)
+    local answers = 0
+    for _, m in ipairs(sent) do if m.text:find("CDS|", 1, true) then answers = answers + 1 end end
+    assert(answers == 1, "one answer: " .. answers)
+    IsPlayerSpell = nil
+    inRaid, partySize = raid, size
+    advance(400)
+    sent = {}
 end)
 step("title bar: scale waits for the mouse, minimize and restore", function()
     local f = _G.ArbiterFrame
@@ -2899,7 +3102,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 34, "not 34 pages: " .. count)
+    assert(count == 36, "not 36 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()
@@ -2978,7 +3181,7 @@ step("Arbiter Modern: every page opens", function()
             end
         end
     end
-    assert(count == 34, "not 34 pages: " .. count)
+    assert(count == 36, "not 36 pages: " .. count)
     local r, g, b = ART.Theme:Accent()
     assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
     ART.Main.Toggle("home")

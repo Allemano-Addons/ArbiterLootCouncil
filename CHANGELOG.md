@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0-beta
+**Everybody should update.** Restart the game after updating: there are new files.
+- **Raid Cooldowns.** A new page and a small list on screen with the group's cooldowns: choose which spells, up to four columns with a column per spell, bar height, lock, click through and a test mode. Dead and offline players are greyed out. It is full for players with this version. `/art cd`
+- **Click to ask.** Click a player in the list to ask them for Innervate, BoP, Power Infusion, Freedom or Fear Ward: your frame glows for them and they hear the call, and you are told whether it arrived.
+- **Macros.** A new page with ready made macros for raiders, sorted by role and class. Edit the text in place, create it with a button, or share one of your own with the group. `/art macros`
+- **More calls:** Power Infusion (`PI`), Blessing of Freedom (`BoF`) and Fear Ward (`ward`), with voice sounds of their own.
+- Raid Cooldowns and Raid announcements can each be turned off completely.
+- The Raid announcements page has spell icons and lines between the calls, and the scrollbar of long pages can be dragged.
+- New and not yet tried in a raid: cooldowns during boss fights. `/art cd debug` shows what gets through.
+
 ## 0.9.21-beta
 **Everybody should update.** Restart the game after updating: there are new files.
 - **Gear planner: import from WoWSims.** Paste the sim's JSON export next to the OXM strings.

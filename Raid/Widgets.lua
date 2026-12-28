@@ -335,7 +335,7 @@ end
 
 -- Small square button with an "x" (text glyph: Friz Quadrata lacks fancy symbols).
 -- A part of a page with more rows than fit: they go on a body that the mouse wheel moves, with a thin marker at
--- the right edge that shows where one is. `top` and `bottom` keep that much of the page free. Returns the body
+-- the right edge that shows where one is and can be dragged. `top` and `bottom` keep that much of the page free. Returns the body
 -- and a function that sets its height (call it when the rows are filled).
 function W.ScrollBody(page, step, top, bottom)
     local scroll = CreateFrame("ScrollFrame", nil, page)
@@ -344,11 +344,17 @@ function W.ScrollBody(page, step, top, bottom)
     local body = CreateFrame("Frame", nil, scroll)
     body:SetSize(10, 10)
     scroll:SetScrollChild(body)
+    -- the bar is thinner than the area that takes the mouse, so it is easy to get hold of
     local mark = CreateFrame("Frame", nil, scroll:GetParent())
-    mark:SetWidth(3)
+    mark:SetWidth(14)
+    mark:SetFrameLevel((scroll:GetFrameLevel() or 1) + 10)
+    mark:EnableMouse(true)
     mark.fill = mark:CreateTexture(nil, "OVERLAY")
-    mark.fill:SetAllPoints()
-    mark.fill:SetColorTexture(1, 1, 1, 0.3)
+    mark.fill:SetPoint("TOPRIGHT", -3, 0)
+    mark.fill:SetPoint("BOTTOMRIGHT", -3, 0)
+    mark.fill:SetWidth(7)
+    local function paint(on) mark.fill:SetColorTexture(1, 1, 1, on and 0.55 or 0.3) end
+    paint(false)
     mark:Hide()
 
     local function place()
@@ -364,9 +370,37 @@ function W.ScrollBody(page, step, top, bottom)
         local height = math.max(24, view * view / full)
         mark:SetHeight(height)
         mark:ClearAllPoints()
-        mark:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -3, -(view - height) * at / more)
+        mark:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", 0, -(view - height) * at / more)
         mark:Show()
     end
+    local grab -- while dragging: where the mouse and the list were when it started
+    local function cursorY()
+        local _, y = GetCursorPosition()
+        return y / (mark:GetEffectiveScale() or 1)
+    end
+    local function release()
+        grab = nil
+        mark:SetScript("OnUpdate", nil)
+        paint(false)
+    end
+    local function drag()
+        if not grab or (IsMouseButtonDown and not IsMouseButtonDown("LeftButton")) then return release() end
+        local view, full = scroll:GetHeight() or 0, body:GetHeight() or 0
+        local track = view - (mark:GetHeight() or 0)
+        if track <= 0 then return end
+        scroll:SetVerticalScroll(grab.at + (grab.y - cursorY()) * (full - view) / track)
+        place()
+    end
+    mark:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then return end
+        grab = { y = cursorY(), at = scroll:GetVerticalScroll() or 0 }
+        paint(true)
+        mark:SetScript("OnUpdate", drag)
+    end)
+    mark:SetScript("OnMouseUp", release)
+    mark:SetScript("OnHide", release)
+    mark:SetScript("OnEnter", function() paint(true) end)
+    mark:SetScript("OnLeave", function() if not grab then paint(false) end end)
     scroll:EnableMouseWheel(true)
     scroll:SetScript("OnMouseWheel", function(_, delta)
         scroll:SetVerticalScroll((scroll:GetVerticalScroll() or 0) - delta * step)

@@ -123,6 +123,31 @@ local DEFAULT_SETTINGS = {
     innervateGlow = true,       -- the glow and sound for the code words; off shows nothing
     bopGlow = true,
     glowWhispers = true,        -- a code word whispered to you lights up the sender's frame
+    piGlow = true,              -- the calls for Power Infusion, Blessing of Freedom and Fear Ward
+    piWords = "PI",
+    piSound = "voice_pi",
+    freedomGlow = true,
+    freedomWords = "BoF, freedom",
+    freedomSound = "voice_freedom",
+    fearwardGlow = true,
+    fearwardWords = "fear ward, ward",
+    fearwardSound = "voice_fearward",
+    raidCooldowns = true,       -- the group's cooldowns on screen (Cooldowns.lua)
+    cooldownTransparent = false,
+    cooldownsEnabled = true,    -- off: nothing of Raid Cooldowns runs
+    announceEnabled = true,     -- off: nothing of Raid announcements runs
+    cooldownRowHeight = 17,     -- the height of a bar in the cooldown list
+    cooldownLocked = false,     -- the list cannot be dragged
+    cooldownClickThrough = false, -- the mouse goes through the list
+    cooldownDebug = false,      -- say how each cooldown was learned (/art cd debug)
+    cooldownColumns = 1,        -- columns of the list on screen
+    cooldownColumn = {},        -- which of them a spell is in (1 when not set)
+    cooldownSpells = {          -- which of them are listed
+        innervate = true, rebirth = true, challengingroar = false, tranquility = false, iceblock = false, counterspell = false,
+        bop = true, freedom = false, divineshield = false, layonhands = false, hammer = false, intervention = false,
+        pi = true, fearward = false, kick = false, kidney = false, manatide = true, reincarnation = false,
+        tranqshot = true, soulstone = true, shieldwall = true, laststand = false, recklessness = false, challengingshout = true,
+    },
     hearAllCalls = false,       -- the Innervate and BoP sounds also on other classes (raid leader, testing)
     requestSeconds = 15,   -- how long an Innervate or BoP request glows
     summonAnnounce = true, -- say in the group chat that you got a summon
@@ -174,6 +199,14 @@ local function initDB()
         db.schema = 2
     end
     fillDefaults(db.settings, DEFAULT_SETTINGS)
+    -- PI, Freedom and Fear Ward got voice files: once, for those who still have the game sound they started with
+    if not db.voiceSounds then
+        db.voiceSounds = true
+        local s = db.settings
+        if s.piSound == "ping" then s.piSound = "voice_pi" end
+        if s.freedomSound == "whisper" then s.freedomSound = "voice_freedom" end
+        if s.fearwardSound == "readycheck" then s.fearwardSound = "voice_fearward" end
+    end
     db.window = db.window or {}   -- main window position, last page
     db.timers = db.timers or {}   -- timer bar position, running timers (survive /reload)
     -- Lengths of the pull (seconds) and break (minutes) buttons, and with Shift.
