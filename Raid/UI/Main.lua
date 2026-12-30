@@ -33,6 +33,7 @@ Main.NAV = {
         { id = "encounter", label = "Encounter", tabs = { { "marks", "Marks" }, { "timers", "Timers" }, { "pulllog", "Pull log" },
             { "bres", "Battle res" }, { "attendance", "Attendance" } } },
         { id = "consumes", label = "Consumes", tabs = { { "consumes", "Consumes" }, { "reminder", "Reminder" } } },
+        { id = "mana", label = "Mana Watch", tabs = { { "manawatch", "Mana Watch" } } },
         { id = "announce", label = "Raid announcements", tabs = { { "announce", "Calls" } } },
         { id = "raidcd", label = "Raid Cooldowns", tabs = { { "cooldowns", "Cooldowns" } } },
         { id = "macros", label = "Macros", tabs = { { "macros", "Macros" } } },
@@ -51,7 +52,7 @@ Main.NAV = {
 -- The small picture in front of each sidebar entry (Media\Nav, from the Allemano icon set).
 local NAV_ICONS = {
     home = "overview", gearplanner = "bank", lootcouncil = "loot", softreserve = "award", planning = "note", preparation = "alchemy",
-    groups = "council", encounter = "cooldown", consumes = "summary", announce = "share", speed = "history", raidcd = "refresh", macros = "recipe", lootsettings = "reagents", addonsettings = "settings", versions = "update",
+    groups = "council", encounter = "cooldown", consumes = "summary", mana = "alchemy", announce = "share", speed = "history", raidcd = "refresh", macros = "recipe", lootsettings = "reagents", addonsettings = "settings", versions = "update",
 }
 local NAV_ICON_PATH = "Interface\\AddOns\\Arbiter\\Media\\Nav\\"
 

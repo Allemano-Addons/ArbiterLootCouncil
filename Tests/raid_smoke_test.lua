@@ -127,6 +127,8 @@ local SECRET = setmetatable({}, { __add = function() error("arithmetic on a secr
 issecretvalue = function(v) return v == SECRET end
 UnitHealth = function() return SECRET end
 UnitHealthMax = function() return SECRET end
+UnitPower = function() return 800 end
+UnitPowerMax = function() return 1000 end
 C_Spell = { GetSpellCooldown = function() return { startTime = SECRET, duration = 1.5 } end,
     GetSpellInfo = function(id)
         local names = { [17628] = "Supreme Power", [24799] = "Well Fed", [10157] = "Arcane Intellect", [25898] = "Greater Blessing of Kings" }
@@ -498,7 +500,7 @@ step("sidebar: a short menu, the pages as tabs, tools not built left out", funct
     end
     local count = 0
     for _ in pairs(entries) do count = count + 1 end
-    assert(count == 16, "sidebar entries: " .. count)
+    assert(count == 17, "sidebar entries: " .. count)
     assert(tabs.lootversions, "Versions under Settings")
     assert(tabs.summons == nil and tabs.buffs == nil and tabs.attendance == nil, "unbuilt tools should not be listed")
     assert(tabs.notes and tabs.raidcheck and tabs.loot and tabs.sr_import, "built tools have a tab")
@@ -925,11 +927,13 @@ step("off switches, bar height and shared macros", function()
     fire("CHAT_MSG_ADDON", "ART", "1|CDS|30|1|1|pi:120", "PARTY", "Priesty Test-Realm")
     assert(#sent == 0 and #CD.Rows() == 0, "cooldowns off: nothing")
     ART:SetSetting("cooldownsEnabled", true)
+    ART:SetSetting("cooldownGrow", "up")
     ART:SetSetting("cooldownRowHeight", 28)
     CD.Test()
     assert(_G.ArbiterCooldowns:IsShown(), "taller bars")
     CD.Test()
     ART:SetSetting("cooldownRowHeight", 17)
+    ART:SetSetting("cooldownGrow", "down")
     fire("CHAT_MSG_ADDON", "ART", "1|MAC|31|1|1|WARRIOR|132333|Shout|/cast Battle Shout\n/run x()", "PARTY", "Priesty Test-Realm")
     fire("CHAT_MSG_ADDON", "ART", "1|MAC|32|1|1|WARRIOR|1|Stranger|/dance", "PARTY", "Nobody Atall-Realm")
     assert(#Macros.List("all") == #Macros.list + 1, "one shared macro, from the group only")
@@ -1064,6 +1068,32 @@ step("consume reminder: missing from the bags, at a ready check, never in combat
     R.KindOf = oldKind
     C_Container = { GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end,
         GetContainerItemID = function(_, slot) return slot == 1 and elixir or stone end }
+    -- what does not stack: with a flask on no other flask, with strength on no other strength
+    do
+        local carried = { 13510, 13511, 9206, 12451, 954, 3012 }
+        local names = { [13510] = "Flask of the Titans", [13511] = "Flask of Distilled Wisdom", [9206] = "Elixir of Giants",
+            [12451] = "Juju Power", [954] = "Scroll of Strength", [3012] = "Scroll of Agility" }
+        local bags, info, spell = C_Container, GetItemInfo, GetItemSpell
+        C_Container = { GetContainerNumSlots = function(bag) return bag == 0 and #carried or 0 end,
+            GetContainerItemID = function(_, slot) return carried[slot] end }
+        GetItemInfo = function(id) return names[id] end
+        GetItemSpell = function(id) return names[id], id end
+        local kind = R.KindOf
+        R.KindOf = function(id) return (id == 13510 or id == 13511) and "flask" or (id == 9206 and "elixir") or (id == 12451 and "other") or "scroll" end
+        local function ids() local t = {} for _, row in ipairs(R.List()) do t[#t + 1] = row.id end table.sort(t) return table.concat(t, " ") end
+        local before = auraOverride.player
+        auraOverride.player = {}
+        assert(ids() == "954 3012 9206 12451 13510 13511", "nothing on: " .. ids())
+        auraOverride.player = { { name = "Supreme Power", spellId = 17628 }, { name = "Juju Power", spellId = 16323 } }
+        assert(ids() == "3012 12451", "flask and strength on: " .. ids())
+        assert(#R.List(true) == 6, "the page lists all")
+        auraOverride.player = { { name = "Elixir of the Mongoose", spellId = 17538 } }
+        assert(ids() == "9206 12451 13510 13511", "an elixir on: no scrolls: " .. ids())
+        auraOverride.player = { { name = "Strength", spellId = 8118 } }
+        assert(ids() == "954 3012 9206 12451 13510 13511", "a scroll on leaves the elixirs: " .. ids())
+        auraOverride.player = before
+        C_Container, GetItemInfo, GetItemSpell, R.KindOf = bags, info, spell, kind
+    end
     fire("READY_CHECK", "Somebody", 35)
     assert(_G.ArbiterConsumeReminder and _G.ArbiterConsumeReminder:IsShown(), "shown at a ready check")
     fire("PLAYER_REGEN_DISABLED")
@@ -1091,6 +1121,30 @@ step("consume reminder: missing from the bags, at a ready check, never in combat
     ART:SetSetting("reminderIgnore", ART.db.settings.reminderIgnore)
     assert(not _G.ArbiterConsumeReminder:IsShown(), "switched off items")
     ART.db.settings.reminderIgnore = {}
+    -- under five minutes left: shown without a ready check, also after it has run out
+    ART.db.settings.reminderIgnore = {}
+    advance(400)
+    ART:SetSetting("reminderWhen", "ready")
+    assert(not _G.ArbiterConsumeReminder:IsShown(), "nothing running out")
+    local enchant = GetWeaponEnchantInfo
+    GetWeaponEnchantInfo = function() return true, 200000, 0, 1 end
+    ART:SetSetting("reminderOnlyMissing", true)
+    assert(_G.ArbiterConsumeReminder:IsShown(), "running out")
+    local glowing = 0
+    for i = 1, 4 do
+        local b = _G["ArbiterConsume" .. i]
+        if b and b:IsShown() and b.glow:IsShown() then glowing = glowing + 1 end
+    end
+    assert(glowing == 1, "one glows: " .. glowing)
+    GetWeaponEnchantInfo = function() return false end
+    ART:SetSetting("reminderOnlyMissing", false)
+    assert(_G.ArbiterConsumeReminder:IsShown(), "ran out: still there")
+    GetWeaponEnchantInfo = function() return true, 1200000, 0, 1 end
+    ART:SetSetting("reminderOnlyMissing", true)
+    ART:SetSetting("reminderOnlyMissing", false)
+    assert(not _G.ArbiterConsumeReminder:IsShown(), "used again")
+    GetWeaponEnchantInfo = enchant
+    ART.db.settings.reminderIgnore = {}
     ART:SetSetting("consumeReminder", false)
     assert(not _G.ArbiterConsumeReminder:IsShown(), "off")
     R.ToggleMove()
@@ -1105,6 +1159,142 @@ step("consume reminder: missing from the bags, at a ready check, never in combat
     advance(400)
     sent = {}
     advance(400)
+end)
+step("mana watch: healers listed, hidden values passed on, demo", function()
+    local M = ART.ManaWatch
+    advance(5)
+    local oldClass, oldRole, oldPct, oldColor = UnitClass, UnitGroupRolesAssigned, UnitPowerPercent, ART.db.settings.manaPlayers
+    local classes = { raid1 = "PRIEST", raid2 = "MAGE", raid3 = "PRIEST", raid4 = "WARRIOR" }
+    UnitClass = function(u) return "x", classes[u] or "DRUID" end
+    UnitGroupRolesAssigned = function(u) return u == "raid3" and "DAMAGER" or "NONE" end
+    local function units() local t = {} for _, m in ipairs(M.List()) do t[#t + 1] = m.unit end return table.concat(t, " ") end
+    local group = M.Group()
+    assert(#group == 3, "the warrior has no mana: " .. #group)
+    assert(units() == "raid1", "healers only: " .. units())
+    ART.db.settings.manaClasses.MAGE = true
+    assert(units() == "raid1 raid2", "mages too: " .. units())
+    for _, m in ipairs(M.Group()) do if m.unit == "raid3" then M.SetListed(m, true) end end
+    assert(units() == "raid1 raid3 raid2", "one switched on by name: " .. units())
+    for _, m in ipairs(M.Group()) do if m.unit == "raid3" then M.SetListed(m, false) end end
+    assert(next(ART.db.settings.manaPlayers) == nil, "the same as the default is not kept")
+    -- the value is hidden: it is only handed on
+    local hidden = setmetatable({}, { __add = function() error("math on hidden mana") end })
+    local oldSecret = issecretvalue
+    issecretvalue = function(v) return v == hidden or oldSecret(v) end
+    UnitPowerPercent = function() return hidden end
+    local before = #errors
+    ART:SetSetting("manaWatch", true)
+    assert(_G.ArbiterManaWatch and _G.ArbiterManaWatch:IsShown(), "shown in a raid")
+    for _, style in ipairs({ "icon", "text", "bar" }) do ART:SetSetting("manaStyle", style) end
+    ART:SetSetting("manaValue", "mana")
+    local oldPower = UnitPower
+    UnitPower = function() return 1000 end
+    ART:SetSetting("manaGrow", "up")
+    ART:SetSetting("manaGrow", "right")
+    advance(1)
+    UnitPower = oldPower
+    ART:SetSetting("manaValue", "percent")
+    issecretvalue, UnitPowerPercent = oldSecret, oldPct
+    assert(#errors == before, "no errors with hidden mana")
+    local r, g, b = M.ColorAt(0)
+    assert(r > g and r > b, "empty is red")
+    r, g, b = M.ColorAt(1)
+    assert(b > r, "full is blue")
+    ART:SetSetting("manaShowIn", "instance")
+    assert(not _G.ArbiterManaWatch:IsShown(), "not outside")
+    M.ToggleDemo()
+    assert(_G.ArbiterManaWatch:IsShown() and #M.Demo() == 4, "demo")
+    M.ToggleDemo()
+    M.ToggleMove()
+    assert(_G.ArbiterManaWatch:IsShown(), "moving shows it")
+    M.ToggleMove()
+    ART.Main.Show("manawatch")
+    ART.Main.Toggle("manawatch")
+    ART.db.settings.manaClasses.MAGE = false
+    ART:SetSetting("manaShowIn", "group")
+    ART:SetSetting("manaGrow", "down")
+    ART:SetSetting("manaWatch", false)
+    assert(not _G.ArbiterManaWatch:IsShown(), "off")
+    UnitClass, UnitGroupRolesAssigned = oldClass, oldRole
+    ART.db.settings.manaPlayers = oldColor
+end)
+step("consume list: what you carry too few of is shown to buy", function()
+    local L = ART.ConsumeList
+    local elixir = ART.CONSUME_ITEMS.elixir[1]
+    local oldInfo, oldCount, oldItem, oldRest = GetItemInfo, GetItemCount, C_Item, IsResting
+    local have = 0
+    C_Item = nil
+    GetItemInfo = function(id) if id == elixir then return "Elixir of Testing" end end
+    GetItemCount = function(_, bank) return bank and have + 3 or have end
+    local resting = false
+    IsResting = function() return resting end
+    assert(L.IdFromText("|cff|Hitem:13452::|h[x]|h|r") == 13452 and L.IdFromText(" 13452 ") == 13452, "ids")
+    assert(L.Search("testing")[1].id == elixir, "found by name")
+    assert(L.Add(elixir) and not L.Add(elixir), "added once")
+    L.SetWant(elixir, 5)
+    local buy = L.ToBuy()
+    assert(#buy == 1 and buy[1].want == 5 and buy[1].have == 0 and buy[1].bank == 3, "to buy")
+    advance(1)
+    assert(not (_G.ArbiterConsumeBuy and _G.ArbiterConsumeBuy:IsShown()), "not out in the world")
+    resting = true
+    fire("PLAYER_UPDATE_RESTING")
+    advance(1)
+    assert(_G.ArbiterConsumeBuy:IsShown(), "shown in town")
+    -- the whole list is there, what is missing first and the rest ticked off
+    local other = ART.CONSUME_ITEMS.elixir[2]
+    L.Add(other)
+    GetItemCount = function(id) return id == other and 1 or have end
+    advance(1)
+    local status = L.Status()
+    assert(status[1].id == elixir and status[1].state == "none" and status[2].state == "full", "states")
+    GetItemCount = function(_, bank) return bank and have + 3 or have end
+    L.Remove(other)
+    have = 2
+    assert(L.Status()[1].state == "few", "low")
+    have = 5
+    fire("BAG_UPDATE_DELAYED")
+    advance(1)
+    assert(not _G.ArbiterConsumeBuy:IsShown(), "bought")
+    have = 0
+    ART:SetSetting("buyWhen", "always")
+    resting = false
+    fire("BAG_UPDATE_DELAYED")
+    advance(1)
+    assert(_G.ArbiterConsumeBuy:IsShown(), "always")
+    -- an item the reminder's row already shows is not ticked a second time
+    do
+        local second = ART.CONSUME_ITEMS.elixir[2]
+        L.Add(second)
+        GetItemCount = function(id) return id == second and 1 or have end
+        local shows = ART.ConsumeReminder.Shows
+        local function icons()
+            fire("BAG_UPDATE_DELAYED")
+            advance(1)
+            local t = 0
+            for _, f in ipairs(allFrames) do
+                if f._parent == _G.ArbiterConsumeBuy and f.row and f:IsShown() then t = t + 1 end
+            end
+            return t
+        end
+        ART.ConsumeReminder.Shows = function() return false end
+        assert(icons() == 2, "the whole list: " .. icons())
+        ART.ConsumeReminder.Shows = function(id) return id == second end
+        assert(icons() == 1, "only what to buy: " .. icons())
+        ART.ConsumeReminder.Shows = shows
+        L.Remove(second)
+        GetItemCount = function(_, bank) return bank and have + 3 or have end
+    end
+    fire("PLAYER_REGEN_DISABLED")
+    assert(not _G.ArbiterConsumeBuy:IsShown(), "away in combat")
+    ART.ConsumeReminder.ToggleMove()
+    assert(_G.ArbiterConsumeBuy:IsShown(), "moved with the row")
+    ART.ConsumeReminder.ToggleMove()
+    ART.Main.Show("reminder")
+    L.Remove(elixir)
+    assert(#L.Items() == 0 and not _G.ArbiterConsumeBuy:IsShown(), "removed")
+    ART.Main.Toggle("reminder")
+    ART:SetSetting("buyWhen", "resting")
+    GetItemInfo, GetItemCount, C_Item, IsResting = oldInfo, oldCount, oldItem, oldRest
 end)
 step("hidden names and a locked channel: casts still count, sends wait", function()
     local CD = ART.Cooldowns
@@ -3243,7 +3433,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 37, "not 37 pages: " .. count)
+    assert(count == 38, "not 38 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()
@@ -3322,7 +3512,7 @@ step("Arbiter Modern: every page opens", function()
             end
         end
     end
-    assert(count == 37, "not 37 pages: " .. count)
+    assert(count == 38, "not 38 pages: " .. count)
     local r, g, b = ART.Theme:Accent()
     assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
     ART.Main.Toggle("home")

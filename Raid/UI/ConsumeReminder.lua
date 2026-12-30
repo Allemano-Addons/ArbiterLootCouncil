@@ -13,6 +13,8 @@ local win, buttons = nil, {}
 local foods, foodOpen = {}, false -- the list of food that opens from the food icon
 local moving = false
 local readyUntil = 0
+local ranOut = {} -- [item and hand] = until when one that just ran out keeps glowing
+local nextLook -- the timer for the next time something runs low or out
 local pageFill
 
 local function db() return ART.db.settings end
@@ -62,6 +64,41 @@ local function makeButton(name)
     b.icon:SetAllPoints()
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     b.edge = W.Border(b, "line")
+    -- the red glow of one that is about to run out: a thick ring and a halo, pulsing
+    b.glow = CreateFrame("Frame", nil, b)
+    b.glow:SetAllPoints()
+    local halo = b.glow:CreateTexture(nil, "OVERLAY")
+    halo:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    halo:SetBlendMode("ADD")
+    halo:SetVertexColor(1, 0.1, 0.1, 1)
+    halo:SetPoint("CENTER")
+    halo:SetSize(SIZE * 2.2, SIZE * 2.2)
+    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", 0, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", 0, -1 },
+        { "TOPLEFT", "BOTTOMLEFT", -1, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 1, 0 } }) do
+        local ring = b.glow:CreateTexture(nil, "OVERLAY")
+        ring:SetColorTexture(1, 0.15, 0.1, 1)
+        local x, y = side[3] * 3, side[4] * 3
+        if side[3] == 0 then
+            ring:SetPoint(side[1], -3, y)
+            ring:SetPoint(side[2], 3, y)
+            ring:SetHeight(3)
+        else
+            ring:SetPoint(side[1], x, 0)
+            ring:SetPoint(side[2], x, 0)
+            ring:SetWidth(3)
+        end
+    end
+    b.glow:Hide()
+    local pulse = b.glow.CreateAnimationGroup and b.glow:CreateAnimationGroup()
+    if pulse then
+        local fade = pulse:CreateAnimation("Alpha")
+        fade:SetFromAlpha(1)
+        fade:SetToAlpha(0.3)
+        fade:SetDuration(0.5)
+        pulse:SetLooping("BOUNCE")
+        pulse:Play()
+        b.glow:SetScript("OnShow", function() pulse:Play() end)
+    end
     b.count = W.Text(b, -2, "text")
     b.count:SetPoint("BOTTOMRIGHT", -2, 2)
     b.time = W.Text(b, -1, "text")
@@ -115,9 +152,11 @@ local function paint(b, row)
     b.id, b.slot = row.id, row.slot
     setUse(b, row)
     b.icon:SetTexture(iconOf(row.id))
-    if b.icon.SetDesaturated then b.icon:SetDesaturated(row.active) end
-    b.icon:SetAlpha(row.active and 0.55 or 1)
-    if row.active then b.edge:SetColor(Theme:Color("line")) else b.edge:SetColor(0.95, 0.35, 0.3, 1) end
+    local greyed = row.active and not row.soon
+    if b.icon.SetDesaturated then b.icon:SetDesaturated(greyed) end
+    b.icon:SetAlpha(greyed and 0.55 or 1)
+    b.glow:SetShown(row.soon == true)
+    if greyed then b.edge:SetColor(Theme:Color("line")) else b.edge:SetColor(0.95, 0.35, 0.3, 1) end
     b.count:SetText(row.count > 1 and tostring(row.count) or "")
     b.time:SetText(row.active and row.left and (math.ceil(row.left / 60) .. "m") or "")
     b:Show()
@@ -169,59 +208,85 @@ end
 local function rows()
     local out, missing, food, foodAt = {}, 0, {}, nil
     local list = Reminder.List()
+    local now, low, wait = GetTime(), 0, nil
+    local function look(seconds) wait = math.min(wait or seconds, seconds) end
     for _, row in ipairs(list) do
+        local key = row.id .. ":" .. (row.slot or 0)
+        if row.active then
+            ranOut[key] = row.soon and now + row.left + Reminder.SOON or nil
+            if row.left then look(row.soon and math.min(30, row.left + 0.5) or row.left - Reminder.SOON + 0.5) end
+        elseif ranOut[key] and now < ranOut[key] then
+            -- it ran out while it was warned about: go on until it is used again
+            row.soon = true
+            look(ranOut[key] - now + 0.5)
+        end
         if not row.ignored then
             if row.kind == "food" then
                 food[#food + 1] = row
                 if #food == 1 then
                     if not row.active then missing = missing + 1 end
-                    if not (row.active and db().reminderOnlyMissing) then
+                    if row.soon then low = low + 1 end
+                    if not (row.active and not row.soon and db().reminderOnlyMissing) then
                         foodAt = #out + 1
                         out[foodAt] = row
                     end
                 end
             else
                 if not row.active then missing = missing + 1 end
-                if not (row.active and db().reminderOnlyMissing) then out[#out + 1] = row end
+                if row.soon then low = low + 1 end
+                if not (row.active and not row.soon and db().reminderOnlyMissing) then out[#out + 1] = row end
             end
         end
     end
     if foodAt then out[foodAt] = foodRow(food) end
     for i = #out, MAX_ICONS + 1, -1 do out[i] = nil end
-    return out, missing
+    return out, missing, low, wait
 end
 
 local update
--- Is this a time for the row (combat aside)?
-local function active()
+-- May the row show here at all (combat aside)?
+local function allowed()
     if not db().consumeReminder then return false end
     local kind
     if IsInInstance then kind = select(2, IsInInstance()) end
     -- raids and dungeons can each be left out, whatever the mode
     if kind == "raid" and db().reminderInRaid == false then return false end
     if kind == "party" and db().reminderInDungeon == false then return false end
+    return true, kind
+end
+
+-- Is this a time for the row, when nothing is running out?
+local function timed(kind)
     local when = db().reminderWhen
     if when == "always" then return true end
     if when == "instance" and (kind == "raid" or kind == "party") then return true end
     return GetTime() < readyUntil -- a ready check counts in every mode
 end
 
-local function wanted(missing)
-    if moving then return true end
-    if not active() then return false end
+local function wanted(missing, low, kind)
+    if moving or low > 0 then return true end -- running out: shown whatever the mode
+    if not timed(kind) then return false end
     -- "when something is missing" needs something missing, unless it was asked for by a ready check
     if db().reminderWhen == "always" and GetTime() >= readyUntil then return missing > 0 end
     return true
 end
 
-function update()
+local function drawRow()
     if InCombatLockdown() then return end
-    if not (active() or moving) then
+    if nextLook then
+        nextLook:Cancel()
+        nextLook = nil
+    end
+    local here, kind = allowed()
+    if not (here or moving) then
         if win then win:Hide() end
         return
     end
-    local list, missing = rows()
-    if not wanted(missing) or (#list == 0 and not moving) then
+    local list, missing, low, wait = rows()
+    if wait then
+        nextLook = C_Timer.NewTimer(math.max(1, wait), function() ART:Call("consume reminder", update) end)
+    end
+    if not wanted(missing, low, kind) or (#list == 0 and not moving) then
         if win then win:Hide() end
         return
     end
@@ -269,11 +334,25 @@ function update()
     win:Show()
 end
 
+-- Is this item an icon in the row right now? (the "to buy" list then leaves it out)
+function Reminder.Shows(id)
+    if not (win and win:IsShown()) then return false end
+    for _, b in ipairs(buttons) do
+        if b:IsShown() and b.id == id then return true end
+    end
+    return false
+end
+
+function update()
+    drawRow()
+    ART.ConsumeList.Refresh()
+end
+
 -- Many bag and buff events at once make one update.
 local pending
 local function soon()
-    if pending or not ART.db then return end
-    if not (moving or active()) then return end
+    if pending or not ART.db or InCombatLockdown() then return end
+    if not (moving or allowed()) then return end
     pending = true
     C_Timer.After(0.3, function()
         pending = false
@@ -291,6 +370,7 @@ ART:RegisterEvent("PLAYER_REGEN_ENABLED", soon)
 -- still allowed to hide here: the lockdown begins after this event
 ART:RegisterEvent("PLAYER_REGEN_DISABLED", function()
     moving, foodOpen = false, false
+    if pageFill then pageFill() end
     if win then win:Hide() end
 end)
 ART:RegisterEvent("READY_CHECK", function()
@@ -306,6 +386,7 @@ end)
 function Reminder.ToggleMove()
     if InCombatLockdown() then return ART:Print("Not possible in combat.") end
     moving = not moving
+    ART.ConsumeList.SetMoving(moving)
     update()
     if pageFill then pageFill() end
 end
@@ -334,7 +415,7 @@ Main.RegisterPage("reminder", function(outer)
         fills[#fills + 1] = function() t:Set(db()[key]) end
     end
 
-    option("Consume reminder", "A row of your consumables. Click an icon to use it. Never shown in combat.", "consumeReminder", 20)
+    option("Consume reminder", "Click an icon to use it. Red glow: under 5 minutes left. Never shown in combat.", "consumeReminder", 20)
     label("Show it", 66)
     local when = W.Segment(page, { { value = "ready", label = "At ready check" }, { value = "always", label = "When missing" },
         { value = "instance", label = "Inside instances" } },
@@ -355,16 +436,22 @@ Main.RegisterPage("reminder", function(outer)
     fills[#fills + 1] = function() move:SetLabel(moving and "Done moving" or "Move") end
 
     local head = W.Text(page, -2, "text")
-    head:SetPoint("TOPLEFT", PAD, -338)
     head:SetText("IN YOUR BAGS")
     local empty = W.Text(page, -2, "textFaint")
-    empty:SetPoint("TOPLEFT", PAD, -358)
     empty:SetText("No consumables in your bags that the reminder knows.")
 
-    local function fill()
+    local fill
+    local mine = ART.ConsumeList.Section(page, 338, function() fill() end)
+
+    function fill()
         for _, f in ipairs(fills) do f() end
+        local top = mine() -- your own list comes first, however long it is
+        head:ClearAllPoints()
+        head:SetPoint("TOPLEFT", PAD, -top)
+        empty:ClearAllPoints()
+        empty:SetPoint("TOPLEFT", PAD, -(top + 20))
         local list, listed = {}, {}
-        for _, row in ipairs(Reminder.List()) do
+        for _, row in ipairs(Reminder.List(true)) do
             if not listed[row.id] then list[#list + 1], listed[row.id] = row, true end
         end
         sort(list, function(a, b) return (a.name or "") < (b.name or "") end)
@@ -373,29 +460,52 @@ Main.RegisterPage("reminder", function(outer)
             if not r then
                 r = { icon = page:CreateTexture(nil, "ARTWORK"), name = W.Text(page, -1, "text") }
                 r.icon:SetSize(18, 18)
-                r.icon:SetPoint("TOPLEFT", PAD, -(356 + (i - 1) * 24))
-                r.name:SetPoint("TOPLEFT", PAD + 24, -(359 + (i - 1) * 24))
+                r.add = W.Button(page, "Add to list", nil, function() ART.ConsumeList.Add(r.id) end, 20)
+                r.add:SetWidth(86)
                 r.toggle = W.Toggle(page, function(on)
                     db().reminderIgnore[r.id] = not on or nil
                     ART:SetSetting("reminderIgnore", db().reminderIgnore)
                 end)
-                r.toggle:SetPoint("TOPLEFT", 500, -(357 + (i - 1) * 24))
                 itemRows[i] = r
             end
             r.id = row.id
+            local y = top + 18 + (i - 1) * 24
+            r.icon:ClearAllPoints()
+            r.icon:SetPoint("TOPLEFT", PAD, -y)
+            r.name:ClearAllPoints()
+            r.name:SetPoint("TOPLEFT", PAD + 24, -(y + 3))
+            r.add:ClearAllPoints()
+            r.add:SetPoint("TOPLEFT", 396, -y)
+            r.add:SetShown(not ART.ConsumeList.Has(row.id))
+            r.toggle:ClearAllPoints()
+            r.toggle:SetPoint("TOPLEFT", 500, -(y + 1))
             r.icon:SetTexture(iconOf(row.id))
             r.name:SetText(row.name or ("item " .. row.id))
             r.toggle:Set(not row.ignored)
             r.icon:Show() r.name:Show() r.toggle:Show()
         end
         for i = #list + 1, #itemRows do
-            itemRows[i].icon:Hide() itemRows[i].name:Hide() itemRows[i].toggle:Hide()
+            itemRows[i].icon:Hide() itemRows[i].name:Hide() itemRows[i].toggle:Hide() itemRows[i].add:Hide()
         end
         empty:SetShown(#list == 0)
-        setHeight(378 + max(1, #list) * 24)
+        setHeight(top + 40 + max(1, #list) * 24)
     end
     pageFill = function() if outer:IsVisible() then fill() end end
-    return fill
+    ART.ConsumeList.OnPage(pageFill)
+    -- names of items come a moment after the game is asked for them
+    local waiting
+    ART:RegisterEvent("GET_ITEM_INFO_RECEIVED", function()
+        if waiting or not outer:IsVisible() then return end
+        waiting = true
+        C_Timer.After(0.5, function()
+            waiting = false
+            ART:Call("consume reminder page", pageFill)
+        end)
+    end)
+    return function()
+        ART.ConsumeList.LoadNames()
+        fill()
+    end
 end)
 
 ART:AddSlashCommand("reminder", function() Main.Toggle("reminder") end, "the consume reminder")

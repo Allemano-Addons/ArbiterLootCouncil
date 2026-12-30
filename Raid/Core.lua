@@ -146,7 +146,21 @@ local DEFAULT_SETTINGS = {
     reminderInDungeon = true,
     reminderOnlyMissing = false,
     reminderScale = 1,
+    buyWhen = "resting",        -- your consume list's "to buy" icons: "resting", "always" or "off"
     reminderIgnore = {},        -- [item id] = true: not in the row
+    manaWatch = false,          -- the healers' mana on screen (ManaWatch.lua)
+    manaStyle = "bar",          -- "bar", "icon" or "text"
+    manaColor = "mana",         -- "mana" (by how much is left), "class" or "blue"
+    manaValue = "percent",      -- "percent" or "mana"
+    manaGrow = "down",          -- "down", "up" or "right"
+    manaShowIn = "group",       -- "group", "raid" or "instance"
+    manaScale = 1,
+    manaWidth = 140,
+    manaNames = true,
+    manaHealersOnly = true,     -- by the group role, when one is set
+    manaClasses = { PRIEST = true, PALADIN = true, SHAMAN = true, DRUID = true, MAGE = false, WARLOCK = false, HUNTER = false },
+    manaPlayers = {},           -- [name key] = true or false: listed whatever the class says
+    cooldownGrow = "down",      -- the list on screen grows "down" or "up"
     cooldownColumns = 1,        -- columns of the list on screen
     cooldownColumn = {},        -- which of them a spell is in (1 when not set)
     cooldownSpells = {          -- which of them are listed

@@ -41,9 +41,40 @@ local function shadow(fs, on)
     fs:SetShadowOffset(1, -1)
 end
 
+local function growsUp() return ART.db.settings.cooldownGrow == "up" end
+
+-- The list is held by the edge it grows from (where the title is): its top, or its bottom when it grows upwards.
+local function anchor()
+    if win.dragging then return end
+    local at = ART.db.cooldownWindow
+    win:ClearAllPoints()
+    if at and at.left then
+        win:SetPoint(growsUp() and "BOTTOMLEFT" or "TOPLEFT", UIParent, "BOTTOMLEFT", at.left, at.y)
+    elseif at and at.point then
+        win:SetPoint(at.point, UIParent, at.point, at.x, at.y)
+    else
+        win:SetPoint("LEFT", UIParent, "LEFT", 40, 80)
+    end
+end
+
 local function savePosition()
-    local point, _, _, x, y = win:GetPoint(1)
-    ART.db.cooldownWindow = { point = point, x = x, y = y }
+    local left, edge = win:GetLeft(), nil
+    if growsUp() then edge = win:GetBottom() else edge = win:GetTop() end
+    if left and edge then ART.db.cooldownWindow = { left = left, y = edge } end
+end
+
+local function startDrag()
+    if ART.db.settings.cooldownLocked then return end
+    win.dragging = true
+    win:StartMoving()
+end
+
+local function stopDrag()
+    win:StopMovingOrSizing()
+    if not win.dragging then return end
+    win.dragging = false
+    savePosition()
+    anchor()
 end
 
 local function makeWindow()
@@ -53,23 +84,12 @@ local function makeWindow()
     win:SetClampedToScreen(true)
     win:EnableMouse(true)
     win:RegisterForDrag("LeftButton")
-    win:SetScript("OnDragStart", function(self)
-        if not ART.db.settings.cooldownLocked then self:StartMoving() end
-    end)
-    win:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        savePosition()
-    end)
-    local at = ART.db.cooldownWindow
-    if at and at.point then
-        win:SetPoint(at.point, UIParent, at.point, at.x, at.y)
-    else
-        win:SetPoint("LEFT", UIParent, "LEFT", 40, 80)
-    end
+    win:SetScript("OnDragStart", startDrag)
+    win:SetScript("OnDragStop", stopDrag)
+    anchor()
     win.bg = W.Fill(win, "window", 0.85)
     win.bg:SetAllPoints()
     win.title = label(win, "Raid Cooldowns", -2, "textDim")
-    win.title:SetPoint("TOPLEFT", 6, -4)
     win.rows = {}
 end
 
@@ -99,13 +119,8 @@ local function row(i)
     r.button = CreateFrame("Button", nil, win)
     r.button:SetSize(WIDTH, ROW_H)
     r.button:RegisterForDrag("LeftButton")
-    r.button:SetScript("OnDragStart", function()
-        if not ART.db.settings.cooldownLocked then win:StartMoving() end
-    end)
-    r.button:SetScript("OnDragStop", function()
-        win:StopMovingOrSizing()
-        savePosition()
-    end)
+    r.button:SetScript("OnDragStart", startDrag)
+    r.button:SetScript("OnDragStop", stopDrag)
     r.button.hover = r.button:CreateTexture(nil, "HIGHLIGHT")
     r.button.hover:SetAllPoints()
     r.button.hover:SetColorTexture(1, 1, 1, 0.12)
@@ -127,21 +142,23 @@ local function row(i)
 end
 
 local function place(r, x, y)
+    local edge, s = "TOP", 1
+    if growsUp() then edge, s = "BOTTOM", -1 end
     r.button:ClearAllPoints()
-    r.button:SetPoint("TOPLEFT", x, y)
+    r.button:SetPoint(edge .. "LEFT", x, y * s)
     r.button:SetSize(WIDTH, ROW_H)
     r.bar:SetHeight(ROW_H - 2)
     r.icon:SetSize(ROW_H - 2, ROW_H - 2)
     r.name:SetWidth(WIDTH - ROW_H - 56)
     local down = floor((ROW_H - 11) / 2) -- the text stays in the middle of the bar
     r.bar:ClearAllPoints()
-    r.bar:SetPoint("TOPLEFT", x + ROW_H + 2, y - 1)
+    r.bar:SetPoint(edge .. "LEFT", x + ROW_H + 2, (y - 1) * s)
     r.icon:ClearAllPoints()
-    r.icon:SetPoint("TOPLEFT", x + 1, y - 1)
+    r.icon:SetPoint(edge .. "LEFT", x + 1, (y - 1) * s)
     r.name:ClearAllPoints()
-    r.name:SetPoint("TOPLEFT", x + ROW_H + 6, y - down)
+    r.name:SetPoint(edge .. "LEFT", x + ROW_H + 6, (y - down) * s)
     r.time:ClearAllPoints()
-    r.time:SetPoint("TOPRIGHT", win, "TOPLEFT", x + WIDTH - 5, y - down)
+    r.time:SetPoint(edge .. "RIGHT", win, edge .. "LEFT", x + WIDTH - 5, (y - down) * s)
 end
 
 -- Test mode: one made up player for every spell that is switched on, every other one counting down.
@@ -180,6 +197,11 @@ function update()
     win:EnableMouse(not through)
     win.bg:SetShown(not see)
     shadow(win.title, see)
+    local edge, s = "TOP", 1
+    if growsUp() then edge, s = "BOTTOM", -1 end
+    win.title:ClearAllPoints()
+    win.title:SetPoint(edge .. "LEFT", 6, -4 * s)
+    anchor()
     local n = demo and #rows or min(#rows, MAX_ROWS)
     -- every column stacks on its own, with its own lines between the classes
     local columns = Cooldowns.Columns()
@@ -191,8 +213,8 @@ function update()
         local x, y, class = (c - 1) * (WIDTH + COLUMN_GAP), heights[c], classes[c]
         if class and data.spell.class ~= class then
             r.line:ClearAllPoints()
-            r.line:SetPoint("TOPLEFT", x + 2, y - 2)
-            r.line:SetPoint("TOPRIGHT", win, "TOPLEFT", x + WIDTH - 2, y - 2)
+            r.line:SetPoint(edge .. "LEFT", x + 2, (y - 2) * s)
+            r.line:SetPoint(edge .. "RIGHT", win, edge .. "LEFT", x + WIDTH - 2, (y - 2) * s)
             r.line:Show()
             y = y - SEP_H
         else
@@ -231,6 +253,12 @@ function update()
     for c = 1, columns do lowest = min(lowest, heights[c]) end
     win:SetSize(columns * WIDTH + (columns - 1) * COLUMN_GAP, -lowest + 2)
     win:Show()
+    -- a place saved before the list could grow either way: held by its edge from now on
+    local at = ART.db.cooldownWindow
+    if not (at and at.left) then
+        savePosition()
+        anchor()
+    end
     -- it keeps looking while it shows: cooldowns count down, and people die or go offline
     if not ticker then
         ticker = C_Timer.NewTicker(0.5, function() ART:Call("cooldowns window", update) end)
@@ -238,6 +266,7 @@ function update()
 end
 
 Cooldowns.OnChange(update)
+ART:OnSettingChanged(function(key) if key == "cooldownGrow" then update() end end)
 
 function Cooldowns.Test()
     demo = not demo and GetTime() or nil
@@ -290,7 +319,14 @@ Main.RegisterPage("cooldowns", function(outer)
     count:SetPoint("TOPLEFT", 500, -314)
     toggles[#toggles + 1] = function() count:Set(Cooldowns.Columns()) end
 
-    local y, column, class = 358, 0, nil
+    local growLabel = label(page, "Grows")
+    growLabel:SetPoint("TOPLEFT", PAD, -362)
+    local grow = W.Segment(page, { { value = "down", label = "Down" }, { value = "up", label = "Up" } },
+        function(v) ART:SetSetting("cooldownGrow", v) end)
+    grow:SetPoint("TOPLEFT", 500, -358)
+    toggles[#toggles + 1] = function() grow:Set(ART.db.settings.cooldownGrow or "down") end
+
+    local y, column, class = 398, 0, nil
     for _, spell in ipairs(Cooldowns.SPELLS) do
         if spell.class ~= class then
             if column == 1 then y = y + 24 end

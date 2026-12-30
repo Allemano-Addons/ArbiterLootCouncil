@@ -8,6 +8,13 @@ local WIDTH, PAD = 480, 20
 local HEAD_H, FOOT_H, MAX_H = 92, 58, 520
 
 local NOTES = {
+    { version = "0.11.0-beta", items = {
+        { "Mana Watch", "The healers' mana on screen, coloured by how much is left. Turn it on on its own page. /art mana" },
+        { "Consume list", "Write down what you should carry: what you have too few of is shown in town. Consumes, Reminder." },
+        { "Running out", "The consume reminder shows up with a red glow when something has less than five minutes left." },
+        { "What does not stack", "With a flask on no other flask is offered, and with an elixir on no scrolls." },
+        { "Grows up or down", "The Raid Cooldowns list can grow upwards." },
+    } },
     { version = "0.10.1-beta", items = {
         { "Consume reminder", "Your consumables as clickable icons, never in combat: at a ready check, when one is missing or inside instances. /art reminder" },
         { "Home", "Tonight's loot with who got what, and raid readiness with who is missing what." },

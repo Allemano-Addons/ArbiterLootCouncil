@@ -84,9 +84,111 @@ local function dualWields()
     return id ~= nil and instant ~= nil and select(6, instant(id)) == 2
 end
 
+-- What does not stack. Only one of each group can be on you, so with one of them on, the others you carry are
+-- left out. `names` finds the items (part of the name), `buffs` the buff when you no longer carry what gave it.
+local GROUPS = {
+    { names = { "Strength", "Giants", "Juju Power" }, buffs = { 11405, 3164, 2367, 16323 } },
+    { names = { "Agility", "Mongoose" }, buffs = { 17538, 11334, 11328, 3160, 2374 } },
+    { names = { "Scroll of Protection", "Defense" }, buffs = { 11348, 3220, 673 } },
+    { names = { "Intellect", "Elixir of Wisdom", "Sages" }, buffs = { 11396, 3166 } },
+    { names = { "Scroll of Spirit", "Sages" }, buffs = {} },
+    { names = { "Juju Might", "Firewater" }, buffs = { 16329, 17038 } },
+}
+local STACKING = { elixir = true, other = true, scroll = true }
+-- Scrolls do not stack with elixirs: with any elixir on, no scroll is offered.
+local ELIXIR_BUFFS = { 17538, 11405, 3164, 2367, 17539, 11390, 11474, 26276, 21920, 11334, 11328, 3160, 2374,
+    11348, 3220, 673, 11396, 3166, 3593 }
+local FLASK_BUFFS = { 17624, 17626, 17627, 17628, 17629 }
+local FLASK_NAMES = { "^Flask of", "^Supreme Power$", "^Distilled Wisdom$", "^Chromatic Resistance$", "^Petrification$" }
+
+-- With less than this left a consumable is about to run out: it is shown, and may be replaced.
+Reminder.SOON = 300
+
+local function lasting(a)
+    return not (a.expires and a.expires > 0) or a.expires - GetTime() >= Reminder.SOON
+end
+
+local function groupsOf(row)
+    local out = {}
+    if not (STACKING[row.kind] and row.name) then return out end
+    for i, group in ipairs(GROUPS) do
+        for _, part in ipairs(group.names) do
+            if row.name:find(part, 1, true) then
+                out[#out + 1] = i
+                break
+            end
+        end
+    end
+    return out
+end
+
+local function elixirOn(list, auras, byId)
+    for _, id in ipairs(ELIXIR_BUFFS) do
+        if byId[id] then return true end
+    end
+    for _, a in ipairs(auras) do
+        if type(a.name) == "string" and a.name:find("Elixir", 1, true) then return true end
+    end
+    for _, row in ipairs(list) do
+        if row.active and row.kind == "elixir" and row.name and row.name:find("Elixir", 1, true) then return true end
+    end
+    return false
+end
+
+local function flaskOn(auras, byId)
+    for _, id in ipairs(FLASK_BUFFS) do
+        if byId[id] then return true end
+    end
+    for _, a in ipairs(auras) do
+        for _, pattern in ipairs(FLASK_NAMES) do
+            if type(a.name) == "string" and a.name:find(pattern) then return true end
+        end
+    end
+    return false
+end
+
+-- Takes out what you lack but cannot add: another flask with a flask on, and the rest of a group.
+local function stacking(list, everyAura)
+    local auras, byId = {}, {}
+    for _, a in ipairs(everyAura) do
+        if lasting(a) then
+            auras[#auras + 1] = a
+            if a.spellId then byId[a.spellId] = a end
+        end
+    end
+    local taken = {}
+    for i, group in ipairs(GROUPS) do
+        for _, id in ipairs(group.buffs) do
+            if byId[id] then taken[i] = true end
+        end
+    end
+    local flask, elixir = flaskOn(auras, byId), elixirOn(list, auras, byId)
+    for _, row in ipairs(list) do
+        if row.active then
+            if row.kind == "flask" then flask = true end
+            if row.kind ~= "scroll" then
+                for _, i in ipairs(groupsOf(row)) do taken[i] = true end
+            end
+        end
+    end
+    local out = {}
+    for _, row in ipairs(list) do
+        local blocked = false
+        if not row.active then
+            if row.kind == "flask" then blocked = flask end
+            if row.kind == "scroll" then blocked = elixir end
+            for _, i in ipairs(groupsOf(row)) do
+                if taken[i] then blocked = true end
+            end
+        end
+        if not blocked then out[#out + 1] = row end
+    end
+    return out
+end
+
 -- The consumables you carry: { id, kind, count, name, active, left (seconds or nil), ignored }, missing ones
 -- first within the order flask, elixir, food, other, scroll, weapon.
-function Reminder.List()
+function Reminder.List(everything)
     local auras = ART.RaidCheck.ReadAuras("player") or {}
     local byId, byName = {}, {}
     for _, a in ipairs(auras) do
@@ -121,6 +223,10 @@ function Reminder.List()
             end
         end
     end
+    for _, row in ipairs(out) do
+        row.soon = row.active and row.left ~= nil and row.left < Reminder.SOON or false
+    end
+    if not everything then out = stacking(out, auras) end
     sort(out, function(a, b)
         if a.active ~= b.active then return not a.active end
         if a.kind ~= b.kind then return KIND_ORDER[a.kind] < KIND_ORDER[b.kind] end
@@ -132,16 +238,16 @@ end
 
 -- A word under the icon: "Fort", "Def", "Armor", "MH".
 local SHORT = { Fortitude = "Fort", Defense = "Def", Superior = "Def", Agility = "Agi", Strength = "Str", Intellect = "Int",
-    Mongoose = "Goose", Protection = "Prot" }
+    Mongoose = "Goose", Firewater = "Water", Protection = "Prot" }
 function Reminder.Label(row)
     if row.kind == "weapon" then return row.slot == 17 and "OH" or "MH" end
     if row.kind == "food" then return "Food" end
     if row.kind == "flask" then return "Flask" end
     local name = row.name or ""
     local school = name:match("(%a+) Protection Potion")
-    if school then return school:sub(1, 6) end
+    if school then return school:sub(1, 7) end
     for word, short in pairs(SHORT) do
         if name:find(word, 1, true) then return short end
     end
-    return (name:match("(%a+)%W*$") or ""):sub(1, 6)
+    return (name:match("(%a+)%W*$") or ""):sub(1, 7)
 end

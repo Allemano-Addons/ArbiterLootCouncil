@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0-beta
+**Everybody should update.** Restart the game after updating: there are new files.
+- **Mana Watch.** The healers' mana on screen as bars, icons or text, coloured by how much is left. Choose which classes and players, growing down, up or sideways, and try it with the demo. It is off until you turn it on. `/art mana`
+- **Consume list.** Write down what you should carry, one list for each character. What you have too few of is shown in town (or always), with how many you have. Consumes → Reminder.
+- **Running out.** The consume reminder now shows up, with a red glow, when something has less than five minutes left.
+- **What does not stack.** With a flask on, no other flask is offered. With an elixir on, no scrolls. Strength elixirs and Juju Power leave each other out.
+- **Raid Cooldowns** can grow upwards as well as downwards.
+
 ## 0.10.1-beta
 **Everybody should update.** Restart the game after updating: there are new files.
 - **Home.** Tonight's loot with who got what (for everybody; the answers only for the council), and raid readiness with every required column and who is missing it.
