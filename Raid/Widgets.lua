@@ -270,6 +270,26 @@ end
 -- Every text is registered so a font / size change applies at once.
 local fontItems = {}
 
+-- The "drag me" tag over something on screen while it is being placed. Hidden until shown.
+function W.DragHandle(parent, text, start, stop)
+    local handle = CreateFrame("Frame", nil, parent)
+    handle:SetPoint("BOTTOMLEFT", parent, "TOPLEFT", 0, 2)
+    handle:SetSize(170, 18)
+    handle:SetFrameLevel((parent:GetFrameLevel() or 1) + 10)
+    handle.bg = W.Fill(handle, "window", 0.95)
+    handle.bg:SetAllPoints()
+    W.Border(handle, "line")
+    handle.text = W.Text(handle, -2, "text")
+    handle.text:SetPoint("LEFT", 6, 0)
+    handle.text:SetText(text)
+    handle:EnableMouse(true)
+    handle:RegisterForDrag("LeftButton")
+    handle:SetScript("OnDragStart", start)
+    handle:SetScript("OnDragStop", stop)
+    handle:Hide()
+    return handle
+end
+
 function W.Text(parent, delta, colorKey, layer)
     local fs = parent:CreateFontString(nil, layer or "OVERLAY")
     Theme:SetFont(fs, delta)

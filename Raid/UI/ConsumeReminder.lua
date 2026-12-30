@@ -383,12 +383,16 @@ ART:OnSettingChanged(function(key)
     if key == "consumeReminder" or (type(key) == "string" and key:match("^reminder")) then update() end
 end)
 
-function Reminder.ToggleMove()
-    if InCombatLockdown() then return ART:Print("Not possible in combat.") end
-    moving = not moving
+function Reminder.SetMoving(on)
+    moving = on and true or false
     ART.ConsumeList.SetMoving(moving)
     update()
     if pageFill then pageFill() end
+end
+
+function Reminder.ToggleMove()
+    if InCombatLockdown() then return ART:Print("Not possible in combat.") end
+    Reminder.SetMoving(not moving)
 end
 
 --------------------------------------------------------------------------------

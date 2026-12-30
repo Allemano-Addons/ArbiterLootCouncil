@@ -8,6 +8,13 @@ local WIDTH, PAD = 480, 20
 local HEAD_H, FOOT_H, MAX_H = 92, 58, 520
 
 local NOTES = {
+    { version = "0.12.0-beta", items = {
+        { "Game windows", "Bigger or smaller group finder, guild and other windows of the game. Quality of life in the menu. /art qol" },
+        { "Taller lists", "The guild window and Looking For Group can show more at once." },
+        { "Role filter", "Tank, Healer and DPS buttons in Looking For Group. Turn it on under Game Windows." },
+        { "Move windows", "Everything Arbiter shows on screen at once, to drag into place. /art move" },
+        { "A tidier menu", "The raid tools are split into Before the raid and During the raid." },
+    } },
     { version = "0.11.0-beta", items = {
         { "Mana Watch", "The healers' mana on screen, coloured by how much is left. Turn it on on its own page. /art mana" },
         { "Consume list", "Write down what you should carry: what you have too few of is shown in town. Consumes, Reminder." },

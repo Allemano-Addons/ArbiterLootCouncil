@@ -36,6 +36,7 @@ Toolbar.ITEMS = {
 local bar, handle
 local parts = {}   -- [item] = { buttons }
 local pending      -- a layout change waiting for combat to end
+local moving = false -- every window is being placed
 
 local function db() return ART.db.toolbar end
 
@@ -232,6 +233,7 @@ end
 
 local function wanted()
     local t = db()
+    if moving then return true end
     if not t.shown then return false end
     if t.onlyInGroup and not IsInGroup() then return false end
     return true
@@ -455,6 +457,24 @@ function Toolbar.Layout()
     bar:SetScale(t.scale or 1)
     bar:Show()
     Toolbar.Refresh()
+end
+
+-- Being placed: shown even when it is switched off, and a tag that moves it even when it is locked.
+function Toolbar.SetMoving(on)
+    moving = on and true or false
+    Toolbar.Layout()
+    if not bar then return end
+    if not bar.tag then
+        bar.tag = W.DragHandle(bar, "Toolbar: drag me", function()
+            if not InCombatLockdown() then bar:StartMoving() end
+        end, function()
+            bar:StopMovingOrSizing()
+            local t = db()
+            local point, _, rel, x, y = bar:GetPoint(1)
+            t.point, t.rel, t.x, t.y = point, rel, x, y
+        end)
+    end
+    bar.tag:SetShown(moving)
 end
 
 -- With "Lock marks" an icon that is on another unit is dimmed and its click does nothing;

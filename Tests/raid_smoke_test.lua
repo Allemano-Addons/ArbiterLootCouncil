@@ -500,7 +500,7 @@ step("sidebar: a short menu, the pages as tabs, tools not built left out", funct
     end
     local count = 0
     for _ in pairs(entries) do count = count + 1 end
-    assert(count == 17, "sidebar entries: " .. count)
+    assert(count == 18, "sidebar entries: " .. count)
     assert(tabs.lootversions, "Versions under Settings")
     assert(tabs.summons == nil and tabs.buffs == nil and tabs.attendance == nil, "unbuilt tools should not be listed")
     assert(tabs.notes and tabs.raidcheck and tabs.loot and tabs.sr_import, "built tools have a tab")
@@ -525,6 +525,70 @@ step("every page opens", function()
     scripts[entries.encounter].OnClick(entries.encounter)
     assert(ART.db.window.page == "pulllog", "last tab not remembered: " .. ART.db.window.page)
     ART.Main.Show("home")
+end)
+step("move mode: everything on screen at once, and back again", function()
+    ART.Main.Show("home")
+    local wasShown = ART.db.toolbar.shown
+    ART.db.toolbar.shown = false
+    ART.MoveMode.Start()
+    for _, name in ipairs({ "ArbiterMoveBar", "ArbiterManaWatch", "ArbiterCooldowns", "ArbiterConsumeReminder", "ArbiterSpeedTimer" }) do
+        assert(_G[name] and _G[name]._shown, name .. " not shown")
+    end
+    assert(not ART.Main.Frame()._shown, "main window still open")
+    assert(ART.Toolbar.IsShown(), "toolbar not shown")
+    ART.MoveMode.Stop()
+    assert(not _G.ArbiterMoveBar._shown and not _G.ArbiterSpeedTimer._shown, "left on screen")
+    assert(not ART.Toolbar.IsShown(), "toolbar left on")
+    assert(ART.Main.Frame()._shown, "main window not back")
+    ART.db.toolbar.shown = wasShown
+    ART.Toolbar.Layout()
+end)
+step("window sizes: only the windows set here are touched", function()
+    local function window(scale)
+        return { scale = scale, GetScale = function(s) return s.scale end, SetScale = function(s, v) s.scale = v end,
+            HookScript = function(s, _, fn) s.onShow = fn end }
+    end
+    local lfg, friends = window(1), window(0.9)
+    _G.LFGParentFrame, _G.FriendsFrame = lfg, friends
+    ART.QoL.SetScale("lfg", 1.3)
+    assert(math.abs(lfg.scale - 1.3) < 0.001, "lfg: " .. lfg.scale)
+    assert(friends.scale == 0.9, "friends was touched")
+    lfg.scale = 1
+    lfg.onShow(lfg)
+    assert(math.abs(lfg.scale - 1.3) < 0.001, "not sized again on show")
+    ART.QoL.Reset()
+    assert(lfg.scale == 1, "not reset: " .. lfg.scale)
+    _G.LFGParentFrame, _G.FriendsFrame = nil, nil
+end)
+step("window height: the guild window taller, and back", function()
+    local frame = { height = 426, GetHeight = function(s) return s.height end, SetHeight = function(s, v) s.height = v end,
+        GetWidth = function() return 814 end, HookScript = function(s, _, fn) s.onShow = fn end }
+    _G.CommunitiesFrame = frame
+    local realHeight = UIParent.GetHeight
+    UIParent.GetHeight = function() return 1080 end
+    ART.QoL.SetHeight("guild", 700)
+    assert(frame.height == 700, "height: " .. frame.height)
+    frame.height = 426
+    frame.onShow(frame)
+    assert(frame.height == 700, "not raised again on show")
+    ART.QoL.SetHeight("guild", nil)
+    assert(frame.height == 426, "not put back: " .. frame.height)
+    UIParent.GetHeight = realHeight
+    _G.CommunitiesFrame = nil
+end)
+step("role filter: groups that need the role, and everything when unsure", function()
+    local real = C_LFGList
+    _G.C_LFGList = {
+        GetSearchResultInfo = function() return { numMembers = 3 } end,
+        GetSearchResultMemberCounts = function(id)
+            if id == 3 then return nil end
+            return { TANK = 1, HEALER = id == 1 and 1 or 0, DAMAGER = 1 }
+        end,
+    }
+    assert(ART.QoL.Needs(1, { TANK = true }) == false, "tank taken")
+    assert(ART.QoL.Needs(2, { HEALER = true }) == true, "healer needed")
+    assert(ART.QoL.Needs(3, { TANK = true }) == true, "unreadable is shown")
+    _G.C_LFGList = real
 end)
 step("summon: said in the group chat once, not in combat, not when switched off", function()
     local before = #chatLines
@@ -3433,7 +3497,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 38, "not 38 pages: " .. count)
+    assert(count == 39, "not 39 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()
@@ -3512,7 +3576,7 @@ step("Arbiter Modern: every page opens", function()
             end
         end
     end
-    assert(count == 38, "not 38 pages: " .. count)
+    assert(count == 39, "not 39 pages: " .. count)
     local r, g, b = ART.Theme:Accent()
     assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
     ART.Main.Toggle("home")

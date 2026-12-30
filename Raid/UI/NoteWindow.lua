@@ -232,6 +232,25 @@ function NoteWindow.Hide()
     if ART.Toolbar then ART.Toolbar.Refresh() end
 end
 
+-- Being placed: shown even when it is put away, and a tag that moves it even when it is locked.
+function NoteWindow.SetMoving(on)
+    if not on and not frame then return end
+    ensure()
+    if not frame.handle then
+        frame.handle = W.DragHandle(frame, "Note window: drag me", function() frame:StartMoving() end, function()
+            frame:StopMovingOrSizing()
+            savePosition()
+        end)
+    end
+    frame.handle:SetShown(on and true or false)
+    if on then
+        frame:Show()
+        NoteWindow.Refresh()
+    elseif not saved().shown then
+        frame:Hide()
+    end
+end
+
 function NoteWindow.Toggle()
     if frame and frame:IsShown() then NoteWindow.Hide() else NoteWindow.Show() end
 end

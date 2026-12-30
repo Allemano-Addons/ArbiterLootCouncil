@@ -25,9 +25,12 @@ Timers.Format = fmtTime
 -- Bars
 -- ---------------------------------------------------------------------------
 
+-- Kept as measured from the top middle of the screen, which is how it is put back: after a drag the game
+-- may hold the frame by another point.
 local function savePosition()
-    local _, _, _, x, y = anchor:GetPoint(1)
-    ART.db.timers.x, ART.db.timers.y = x, y
+    local x, mid, top, screen = anchor:GetCenter(), UIParent:GetCenter(), anchor:GetTop(), UIParent:GetTop()
+    if type(x) ~= "number" or type(mid) ~= "number" or type(top) ~= "number" or type(screen) ~= "number" then return end
+    ART.db.timers.x, ART.db.timers.y = x - mid, top - screen
 end
 
 local function getAnchor()
@@ -39,6 +42,22 @@ local function getAnchor()
     local t = ART.db.timers
     anchor:SetPoint("TOP", UIParent, "TOP", t.x or 0, t.y or -180)
     return anchor
+end
+
+-- While windows are being placed: a tag where the bars appear.
+local handle
+function Timers.SetMoving(on)
+    if not handle then
+        if not on then return end
+        local a = getAnchor()
+        handle = W.DragHandle(a, "Pull and break bars: drag me", function() a:StartMoving() end, function()
+            a:StopMovingOrSizing()
+            savePosition()
+        end)
+        handle:ClearAllPoints()
+        handle:SetAllPoints(a)
+    end
+    handle:SetShown(on and true or false)
 end
 
 -- Pull first, then break, then own timers by the time they end.

@@ -35,6 +35,7 @@ end
 local win, ticker, demo
 local clicked
 local update
+local moving = false -- being placed: shown with made up players when there is nobody
 
 local function shadow(fs, on)
     fs:SetShadowColor(0, 0, 0, on and 1 or 0)
@@ -91,12 +92,16 @@ local function makeWindow()
     win.bg:SetAllPoints()
     win.title = label(win, "Raid Cooldowns", -2, "textDim")
     win.rows = {}
+    win.handle = W.DragHandle(win, "Raid Cooldowns: drag me", function()
+        win.dragging = true
+        win:StartMoving()
+    end, stopDrag)
 end
 
 local ASKABLE = { innervate = true, bop = true, pi = true, freedom = true, fearward = true }
 
 function clicked(data)
-    if not (data and ASKABLE[data.spell.key]) then return end
+    if moving or not (data and ASKABLE[data.spell.key]) then return end
     local short = data.name:gsub("%-.*$", "")
     if demo then
         ART:Print(("Test mode: a click here would ask %s for %s."):format(short, data.spell.name))
@@ -165,7 +170,7 @@ end
 local DEMO_NAMES = { DRUID = "Druid", HUNTER = "Hunter", MAGE = "Mage", PALADIN = "Paladin", PRIEST = "Priest",
     ROGUE = "Rogue", SHAMAN = "Shaman", WARLOCK = "Warlock", WARRIOR = "Warrior" }
 local function demoRows()
-    local chosen, rows, at = ART.db.settings.cooldownSpells, {}, GetTime() - demo
+    local chosen, rows, at = ART.db.settings.cooldownSpells, {}, GetTime() - (demo or GetTime())
     for _, spell in ipairs(Cooldowns.SPELLS) do
         if chosen[spell.key] then
             local left = #rows % 2 == 0 and 0 or spell.seconds * (0.25 + (#rows % 7) * 0.1)
@@ -187,7 +192,9 @@ function update()
     ROW_H = barHeight()
     local on = ART.db.settings.cooldownsEnabled ~= false and ART.db.settings.raidCooldowns and IsInGroup()
     local rows = demo and demoRows() or (on and Cooldowns.Rows()) or {}
-    if #rows == 0 then
+    local sample = demo ~= nil
+    if moving and #rows == 0 then rows, sample = demoRows(), true end
+    if #rows == 0 and not moving then
         if win then win:Hide() end
         return stopTicker()
     end
@@ -195,6 +202,7 @@ function update()
     local see = ART.db.settings.cooldownTransparent == true
     local through = ART.db.settings.cooldownClickThrough == true
     win:EnableMouse(not through)
+    win.handle:SetShown(moving)
     win.bg:SetShown(not see)
     shadow(win.title, see)
     local edge, s = "TOP", 1
@@ -202,7 +210,7 @@ function update()
     win.title:ClearAllPoints()
     win.title:SetPoint(edge .. "LEFT", 6, -4 * s)
     anchor()
-    local n = demo and #rows or min(#rows, MAX_ROWS)
+    local n = sample and #rows or min(#rows, MAX_ROWS)
     -- every column stacks on its own, with its own lines between the classes
     local columns = Cooldowns.Columns()
     local heights, classes = {}, {}
@@ -267,6 +275,11 @@ end
 
 Cooldowns.OnChange(update)
 ART:OnSettingChanged(function(key) if key == "cooldownGrow" then update() end end)
+
+function Cooldowns.SetMoving(on)
+    moving = on and true or false
+    update()
+end
 
 function Cooldowns.Test()
     demo = not demo and GetTime() or nil

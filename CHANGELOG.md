@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0-beta
+**Everybody should update.** Restart the game after updating: there are new files.
+- **Quality of life: game windows.** A new section in the menu (`/art qol`). Make the game's windows bigger or smaller: group finder, guild, character, quest log, vendor, professions, auction house, mail and more.
+- **Taller lists.** The guild window and Looking For Group can be made taller, so more members and groups fit at once.
+- **Role filter.** Tank, Healer and DPS buttons in Looking For Group: only groups that need the role are listed. Off until you turn it on.
+- **Move windows.** One button (or `/art move`) shows everything Arbiter puts on screen, so you can drag it all into place.
+- **A tidier menu**, with the raid tools split into Before the raid and During the raid.
+- Fix: the pull and break bars could end up in the wrong place after being moved.
+
 ## 0.11.0-beta
 **Everybody should update.** Restart the game after updating: there are new files.
 - **Mana Watch.** The healers' mana on screen as bars, icons or text, coloured by how much is left. Choose which classes and players, growing down, up or sideways, and try it with the demo. It is off until you turn it on. `/art mana`

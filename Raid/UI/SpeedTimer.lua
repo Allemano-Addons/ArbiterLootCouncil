@@ -56,6 +56,7 @@ end
 local win
 local hidden -- closed by the player until the next zone
 local preview -- shown outside a raid from the page's button, to place it
+local moving = false -- every window is being placed
 
 local function savePosition()
     local point, _, _, x, y = win:GetPoint(1)
@@ -168,11 +169,18 @@ end
 function updateWindow()
     local here = Speed.Here()
     local on = ART.db.settings.speedTimer
-    if not demo and (not on or hidden or not (here or preview)) then
+    if not demo and not moving and (not on or hidden or not (here or preview)) then
         if win then win:Hide() end
         return
     end
     if not win then makeWindow() end
+    if moving and not win.handle then
+        win.handle = W.DragHandle(win, "Speed timer: drag me", function() win:StartMoving() end, function()
+            win:StopMovingOrSizing()
+            savePosition()
+        end)
+    end
+    if win.handle then win.handle:SetShown(moving) end
     local run = Speed.Run()
     if run and here and run.zone ~= here then run = nil end
     local zone = run and run.zone or here or "Speed timer"
@@ -207,6 +215,11 @@ function updateWindow()
     win:SetHeight(50 + #splits * LINE_H + 38)
     win:Show()
     updateChrome()
+end
+
+function Speed.SetMoving(on)
+    moving = on and true or false
+    updateWindow()
 end
 
 --------------------------------------------------------------------------------

@@ -146,6 +146,10 @@ local DEFAULT_SETTINGS = {
     reminderInDungeon = true,
     reminderOnlyMissing = false,
     reminderScale = 1,
+    windowScales = {},          -- quality of life: [window] = size of one of the game's own windows
+    windowHeights = {},         -- quality of life: [window] = height of the group finder or guild window
+    lfgRoleFilter = false,      -- quality of life: Tank/Healer/DPS buttons in Looking For Group
+    lfgRoles = {},              -- the roles chosen there
     buyWhen = "resting",        -- your consume list's "to buy" icons: "resting", "always" or "off"
     reminderIgnore = {},        -- [item id] = true: not in the row
     manaWatch = false,          -- the healers' mana on screen (ManaWatch.lua)

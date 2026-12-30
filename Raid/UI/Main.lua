@@ -11,39 +11,45 @@ ART.Main = Main
 local WIDTH, HEIGHT = 1220, 700
 local MIN_W, MIN_H, MAX_W, MAX_H = 900, 560, 1800, 1200
 local SIDEBAR_W, HEADER_H, FOOTER_H, LOGO_H = 210, 72, 44, 52
-local ITEM_H, HEADING_H = 32, 28
+local ITEM_H, HEADING_H = 29, 28
 local TABS_H = 38
 
 -- Sidebar: { heading, { entry, ... } }. An entry has an id, a label and its pages: { page id, tab label }.
 -- An entry with more than one page shows them as tabs above the page.
 Main.NAV = {
-    { "Overview", { { id = "home", label = "Home", tabs = { { "home", "Home" } } } } },
+    -- No heading over Home: it is the only entry there.
+    { "", { { id = "home", label = "Home", tabs = { { "home", "Home" } } } } },
     { "Loot", {
         { id = "lootcouncil", label = "Loot Council", tabs = { { "loot", "Loot" }, { "voting", "Voting" },
             { "history", "Award history" }, { "trades", "Trade queue" } } },
         { id = "softreserve", label = "Soft Reserve", tabs = { { "sr_session", "Session" }, { "sr_results", "Results" },
             { "sr_import", "Import list" }, { "sr_settings", "Settings" } } },
-        { id = "gearplanner", label = "Gear planner", tabs = { { "bislists", "My BiS lists" } } },
+        { id = "gearplanner", label = "Gear Planner", tabs = { { "bislists", "My BiS lists" } } },
     } },
-    { "Raid tools", {
+    { "Before the raid", {
         { id = "planning", label = "Planning", tabs = { { "notes", "Notes" }, { "visualnote", "Visual note" }, { "reminders", "Reminders" } } },
         { id = "preparation", label = "Preparation", tabs = { { "raidcheck", "Raid check" }, { "invites", "Invites" }, { "roles", "Roles" },
             { "buffs", "Buff assignments" }, { "summons", "Summons" } } },
         { id = "groups", label = "Groups", tabs = { { "groups", "Groups" } } },
+        { id = "consumes", label = "Consumes", tabs = { { "consumes", "Consumes" }, { "reminder", "Reminder" } } },
+        { id = "macros", label = "Macros", tabs = { { "macros", "Macros" } } },
+    } },
+    { "During the raid", {
         { id = "encounter", label = "Encounter", tabs = { { "marks", "Marks" }, { "timers", "Timers" }, { "pulllog", "Pull log" },
             { "bres", "Battle res" }, { "attendance", "Attendance" } } },
-        { id = "consumes", label = "Consumes", tabs = { { "consumes", "Consumes" }, { "reminder", "Reminder" } } },
-        { id = "mana", label = "Mana Watch", tabs = { { "manawatch", "Mana Watch" } } },
-        { id = "announce", label = "Raid announcements", tabs = { { "announce", "Calls" } } },
         { id = "raidcd", label = "Raid Cooldowns", tabs = { { "cooldowns", "Cooldowns" } } },
-        { id = "macros", label = "Macros", tabs = { { "macros", "Macros" } } },
+        { id = "mana", label = "Mana Watch", tabs = { { "manawatch", "Mana Watch" } } },
+        { id = "announce", label = "Raid Announcements", tabs = { { "announce", "Calls" } } },
         { id = "speed", label = "Speed Timers", tabs = { { "speedtimer", "Speed timer" } } },
     } },
+    { "Quality of life", {
+        { id = "windows", label = "Game Windows", tabs = { { "qolwindows", "Game windows" } } },
+    } },
     { "Settings", {
-        { id = "lootsettings", label = "Loot settings", tabs = { { "loot_general", "General" }, { "loot_appearance", "Windows" },
+        { id = "lootsettings", label = "Loot Settings", tabs = { { "loot_general", "General" }, { "loot_appearance", "Windows" },
             { "loot_lootmaster", "Master Loot" }, { "loot_council", "Council" }, { "loot_responses", "Responses" },
             { "loot_session", "Session" }, { "loot_tools", "Tools" } } },
-        { id = "addonsettings", label = "General settings", tabs = { { "appearance", "Appearance" }, { "toolbar", "Toolbar" },
+        { id = "addonsettings", label = "General Settings", tabs = { { "appearance", "Appearance" }, { "toolbar", "Toolbar" },
             { "combatlog", "Combat log" }, { "advanced", "Advanced" } } },
         { id = "versions", label = "Versions", tabs = { { "lootversions", "Versions" } } },
     } },
@@ -52,7 +58,7 @@ Main.NAV = {
 -- The small picture in front of each sidebar entry (Media\Nav, from the Allemano icon set).
 local NAV_ICONS = {
     home = "overview", gearplanner = "bank", lootcouncil = "loot", softreserve = "award", planning = "note", preparation = "alchemy",
-    groups = "council", encounter = "cooldown", consumes = "summary", mana = "alchemy", announce = "share", speed = "history", raidcd = "refresh", macros = "recipe", lootsettings = "reagents", addonsettings = "settings", versions = "update",
+    groups = "council", encounter = "cooldown", consumes = "summary", mana = "first_aid", announce = "share", speed = "history", raidcd = "refresh", macros = "recipe", lootsettings = "reagents", addonsettings = "settings", versions = "update", windows = "resize",
 }
 local NAV_ICON_PATH = "Interface\\AddOns\\Arbiter\\Media\\Nav\\"
 
@@ -388,11 +394,13 @@ local function buildSidebar()
             line:SetPoint("TOPRIGHT", -14, -y)
             line:SetHeight(1)
         end
-        local h = W.Text(list, -2, "textFaint")
-        h:SetPoint("TOPLEFT", 18, -(y + 12))
-        h:SetText(strupper(section[1]))
-        W.OnAccent(function(r, g, b) h:SetTextColor(r, g, b) end)
-        y = y + HEADING_H
+        if section[1] ~= "" then
+            local h = W.Text(list, -2, "textFaint")
+            h:SetPoint("TOPLEFT", 18, -(y + 12))
+            h:SetText(strupper(section[1]))
+            W.OnAccent(function(r, g, b) h:SetTextColor(r, g, b) end)
+            y = y + HEADING_H
+        end
         for _, entry in ipairs(section[2]) do
             local b = CreateFrame("Button", nil, list)
             b.id = entry.id
@@ -416,7 +424,7 @@ local function buildSidebar()
             b.icon:SetTexture(NAV_ICON_PATH .. (NAV_ICONS[entry.id] or "overview"))
             b.text = W.Text(b, 0, "textDim")
             b.text:SetPoint("LEFT", 44, 0)
-            b.text:SetText(Theme.modern and strupper(entry.label) or entry.label)
+            b.text:SetText(entry.label) -- normal case, so the uppercase headings stand out
             W.OnAccent(function(r, g, bl)
                 b.mark:SetColorTexture(r, g, bl, 1)
                 paintNav(b)
@@ -551,6 +559,9 @@ local function buildHeader()
     scaleText:SetPoint("RIGHT", scale, "LEFT", -10, 0)
     scaleText:SetText("Scale")
     frame.scaleSlider = scale
+    local move = W.Button(header, "Move windows", nil, function() ART.MoveMode.Start() end, 22)
+    move:SetPoint("RIGHT", scaleText, "LEFT", -18, 0)
+    move.tooltip = "Shows everything Arbiter puts on screen, so you can drag it all into place (/art move)."
 
     -- Quick actions along the bottom of the header, right to left.
     header.note = W.Button(header, "Send note", "accent", function()

@@ -302,11 +302,13 @@ ART:OnSettingChanged(function(key)
 end)
 ART:OnReady(soon)
 
-function Mana.ToggleMove()
-    moving = not moving
+function Mana.SetMoving(on)
+    moving = on and true or false
     update()
     if pageFill then pageFill() end
 end
+
+function Mana.ToggleMove() Mana.SetMoving(not moving) end
 
 function Mana.ToggleDemo()
     demo = not demo
