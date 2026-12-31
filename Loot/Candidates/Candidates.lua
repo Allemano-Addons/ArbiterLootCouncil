@@ -258,6 +258,27 @@ function Candidates:SetResponse(name, response, item)
 	return true
 end
 
+-- Loot master: gives an answer for a group member who has not answered. The council sees it like any
+-- answer, with a note that says who set it; the player's own answer, if it comes later, replaces it.
+function Candidates:AddResponse(name, response, item)
+	item = item or 1
+	local session = ALC.Sessions:GetSession()
+	if not session or not session.isLM then return false, L["Only the loot master can do that."] end
+	if findIndex(lists[item] or {}, name) then return self:SetResponse(name, response, item) end
+	if not ALC.Sessions:HasResponse(response) then return false, L["That is not a valid answer."] end
+	if not ALC.Sessions:IsItemOpen(item) then return false, L["That item has already been awarded."] end
+	local unit = ALC:FindUnitByName(name)
+	local class = unit and select(2, UnitClass(unit))
+	if not class then return false, L["That player is not in the group."] end
+	local rank, rankIndex = ALC:GetGuildRank(unit)
+	local entry = { name = name, class = class, response = response, gear = {}, rank = rank, rankIndex = rankIndex,
+		note = L["Set by the loot master"], roll = session.rolls and pickRoll(item) or nil }
+	if not upsert(item, entry) then return true end
+	Debug:Log("Candidates", "item %d, %s: %s (added by the loot master)", item, name, response)
+	send(session, item, entry)
+	return true
+end
+
 -- Loot master: sets a candidate's roll (1 to 100), for an addon that rolls at its own time (Soft Reserve rolls
 -- when the loot master presses Resolve, not when a player answers). The council gets the same CANDIDATE_UPDATE
 -- as for any change. Returns true, or false and a message.
@@ -308,6 +329,68 @@ local function onUpdate(_, _, sid, p, seq)
 end
 
 --------------------------------------------------------------------------------
+-- A council member who is behind
+--------------------------------------------------------------------------------
+-- The loot master sends the answers on to the council in packed messages, and one council member's client can
+-- keep missing them. Each such message says how many have answered; whoever has fewer asks, and gets the
+-- answers of those items one by one, straight to them.
+local CHECK_AFTER = 6    -- seconds for messages that are still on their way
+local ASK_EVERY = 30     -- at most one request (and one answer to the same player) in this time
+local expected, expectedSid = {}, nil -- item -> how many the loot master counted
+local lm, checking, askedAt = nil, false, nil
+local servedAt = {}
+
+-- Loot master: how many have answered each item of the session.
+function Candidates:GetAnswerCounts()
+	local counts = {}
+	local n = ALC.Sessions.GetItemCount and ALC.Sessions:GetItemCount() or 0
+	for item = 1, n do counts[item] = #(lists[item] or {}) end
+	return counts
+end
+
+local function behind()
+	local items = {}
+	for item, n in ipairs(expected) do
+		if #(lists[item] or {}) < n and ALC.Sessions:IsItemOpen(item) then items[#items + 1] = item end
+	end
+	return items
+end
+
+local function check()
+	checking = false
+	local session = ALC.Sessions:GetSession()
+	if not session or not session.isCouncil or session.isLM or session.sid ~= expectedSid then return end
+	local items = behind()
+	if #items == 0 or (askedAt and GetTime() - askedAt < ASK_EVERY) then return end
+	askedAt = GetTime()
+	Debug:Warn("Candidates", "answers are missing for %d item(s): asking %s for them", #items, lm)
+	ALC.Comm:SendWhisper(lm, "COUNCIL_REQUEST", session.sid, { items = items })
+end
+
+local function onCounts(_, sender, sid, p)
+	local session = ALC.Sessions:GetSession()
+	if not p.counts or not session or not session.isCouncil or session.isLM then return end
+	expected, expectedSid, lm = p.counts, sid, sender
+	if not checking and #behind() > 0 then
+		checking = true
+		C_Timer.After(CHECK_AFTER, check)
+	end
+end
+
+local function onRequest(_, sender, sid, p)
+	local session = ALC.Sessions:GetSession()
+	if not session or not session.isLM then return end
+	local key = sid .. "|" .. strlower(sender)
+	if servedAt[key] and GetTime() - servedAt[key] < ASK_EVERY - 5 then return end
+	servedAt[key] = GetTime()
+	for _, item in ipairs(p.items) do
+		for _, entry in ipairs(lists[item] or {}) do
+			ALC.Comm:SendWhisper(sender, "CANDIDATE_UPDATE", sid, copyEntry(entry, item))
+		end
+	end
+end
+
+--------------------------------------------------------------------------------
 -- Recovery
 --------------------------------------------------------------------------------
 local function onSnapshotBuild(_, payload, requester, isCouncil)
@@ -330,6 +413,8 @@ function Candidates:Init()
 	local register = ALC.Events.Register
 	register(self, "ALC_COMM_RESPONSE", onResponse)
 	register(self, "ALC_COMM_CANDIDATE_UPDATE", onUpdate)
+	register(self, "ALC_COMM_COUNCIL_BATCH", onCounts)
+	register(self, "ALC_COMM_COUNCIL_REQUEST", onRequest)
 	register(self, "ALC_SESSION_SNAPSHOT_BUILD", onSnapshotBuild)
 	register(self, "ALC_SESSION_SNAPSHOT", onSnapshot)
 	register(self, "ALC_SESSION_STARTED", function(_, session, restored)

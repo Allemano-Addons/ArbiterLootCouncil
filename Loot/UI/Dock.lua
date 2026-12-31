@@ -27,6 +27,7 @@ function UI.FitDocked(frame)
 	frame:SetScale(scale)
 	frame:ClearAllPoints()
 	frame:SetPoint("TOPLEFT", state.host, "TOPLEFT", state.padLeft, state.top)
+	if UI.RefreshPixels then UI.RefreshPixels() end
 end
 
 -- opts: padLeft (room left of the window), top (height of an empty title row that sticks out above the page), hide (widgets not shown while docked), level (the window's own frame
@@ -99,6 +100,7 @@ function UI.Undock(frame)
 	frame:SetToplevel(true)
 	frame:SetScale(ALC.Settings:GetWindowScale())
 	for _, widget in ipairs(state.hide) do widget:Show() end
+	if UI.RefreshPixels then UI.RefreshPixels() end
 	if state.restore then state.restore() end
 	return true
 end

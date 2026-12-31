@@ -225,7 +225,8 @@ return function(check, H)
 	local waitingNames = {}
 	for _, entry in ipairs(withWaiting) do waitingNames[#waitingNames + 1] = entry.name .. (entry.waiting and "*" or "") end
 	check("who has not answered is listed last", table.concat(waitingNames, ",") == "Veyra Moo,Tester Moo,Jonatan Moo*")
-	check("and cannot be voted on", withWaiting[3].response == "WAITING" and withWaiting[3].votes == 0 and Win:GetRowMenu("Jonatan Moo")[1] == nil)
+	local addMenu = Win:GetRowMenu("Jonatan Moo")
+	check("and cannot be voted on", withWaiting[3].response == "WAITING" and withWaiting[3].votes == 0 and addMenu[1].label == "Add answer" and addMenu[1].header)
 	UnitExists = realExists
 	strip[2].scripts.OnClick(strip[2])
 	check("a click on the strip switches item", Win:GetFocus() == 2 and Win.rows[1].parent.name:GetText() == "Belt of Might")
@@ -337,6 +338,22 @@ return function(check, H)
 	check("Show passed switches off again", not Win:ShowsPassed())
 	Candidates:SetResponse(ME, "MINOR", 3)
 
+	-- The loot master answers for somebody who has not.
+	local exists = UnitExists
+	UnitExists = function() return true end
+	Win:SetFocus(3)
+	local silent = Candidates:GetSilent(3)[1]
+	check("somebody is still waiting", silent ~= nil)
+	H.sent = {}
+	for _, item in ipairs(Win:GetRowMenu(silent.name)) do
+		if item.label == "Upgrade" then item.onClick() end
+	end
+	local added = Candidates:Get(silent.name, 3)
+	check("the added answer counts like any other", added ~= nil and added.response == "UPGRADE" and added.note == "Set by the loot master")
+	check("and is no longer waiting", not (Candidates:GetSilent(3)[1] and Candidates:GetSilent(3)[1].name == silent.name))
+	check("only the group can be answered for", (Candidates:AddResponse("Nobody Atall", "BIS", 3)) == false)
+	UnitExists = exists
+
 	-- A snapshot now: winners are in the item list.
 	H.clock = H.clock + 100
 	H.sent = {}
@@ -346,7 +363,7 @@ return function(check, H)
 		and snap.p.items[2].winner == "Kaelis Moo" and snap.p.items[3].winner == nil)
 	local flatItems = {}
 	for _, cnd in ipairs(snap.p.candidates or {}) do flatItems[cnd.item] = (flatItems[cnd.item] or 0) + 1 end
-	check("a council member's snapshot has every item's candidates", flatItems[1] == 3 and flatItems[2] == 3 and flatItems[3] == 2)
+	check("a council member's snapshot has every item's candidates", flatItems[1] == 3 and flatItems[2] == 3 and flatItems[3] == 3)
 	local yourVotes = {}
 	for _, v in ipairs(snap.p.yourVotes or {}) do yourVotes[v.item] = v.candidate end
 	check("and their own votes, item by item", yourVotes[1] == "Veyra Moo" and yourVotes[2] == nil and yourVotes[3] == nil)

@@ -2,6 +2,7 @@
 -- the windows are made of. No addon logic in here.
 
 local ALC = ALC
+local _, ns = ... -- the addon's private table: the raid tools' widgets keep the pixel-sized lines
 
 local UI = {}
 ALC.UI = UI
@@ -204,6 +205,12 @@ function UI.NewFill(frame, radius)
 	return shapeObject(slice(frame, UI.SHAPES .. "fill_r" .. radius, radius + 2, "BACKGROUND", true))
 end
 
+-- Lines are sized in screen pixels: a window made smaller would otherwise lose a one unit line here and there.
+function UI.RefreshPixels()
+	local w = ns and ns.Widgets
+	if w and w.RefreshPixels then w.RefreshPixels() end
+end
+
 -- A rounded border round `frame`: `thickness` 1 or 2 px. `layer` is BORDER (behind the
 -- frame's contents); an icon's frame uses OVERLAY, so the ring also rounds the icon's corners.
 function UI.AddBorder(frame, c, thickness, radius, layer)
@@ -216,7 +223,14 @@ function UI.AddBorder(frame, c, thickness, radius, layer)
 			t:SetColorTexture(1, 1, 1, 1)
 			t:SetPoint(side[1], frame, side[1], 0, 0)
 			t:SetPoint(side[2], frame, side[2], 0, 0)
-			if side[3] then t:SetHeight(thickness) else t:SetWidth(thickness) end
+			local w = ns and ns.Widgets
+			if w and w.PixelSize then
+				w.PixelSize(t, frame, side[3] and "h" or "w", thickness)
+			elseif side[3] then
+				t:SetHeight(thickness)
+			else
+				t:SetWidth(thickness)
+			end
 			lines[#lines + 1] = t
 		end
 		local square = shapeObject(lines)
@@ -452,6 +466,7 @@ local scaledFrames = {}
 function UI.RegisterScaled(frame)
 	scaledFrames[#scaledFrames + 1] = frame
 	frame:SetScale(ALC.Settings:GetWindowScale())
+	UI.RefreshPixels()
 end
 
 function UI.ApplyScales()
@@ -459,6 +474,7 @@ function UI.ApplyScales()
 	for _, frame in ipairs(scaledFrames) do
 		if UI.IsDocked and UI.IsDocked(frame) then UI.FitDocked(frame) else frame:SetScale(scale) end
 	end
+	UI.RefreshPixels()
 end
 
 -- `tooltip` (optional) is a longer explanation shown when the pointer is over the switch.

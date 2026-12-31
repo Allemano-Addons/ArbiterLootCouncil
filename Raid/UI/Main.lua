@@ -224,6 +224,7 @@ local function applyLook()
     frame.bg:SetAlpha(s.bgAlpha or 0.97)
     frame.sidebarBg:SetAlpha(s.bgAlpha or 0.97)
     applyScale(s.scale or 1)
+    W.RefreshPixels()
     if frame.scaleSlider then frame.scaleSlider:Set(floor((s.scale or 1) * 100 + 0.5)) end
 end
 
@@ -325,6 +326,38 @@ end
 
 function Main.MiniBar() return miniBar end
 
+-- One row of the sidebar: a picture and a name, lit under the mouse.
+local function navRow(parent, y, icon, label)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetPoint("TOPLEFT", 0, -y)
+    b:SetPoint("TOPRIGHT", 0, -y)
+    b:SetHeight(ITEM_H)
+    -- Selected entry: a bar at the edge and the accent color fading across the row.
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetPoint("TOPLEFT", 1, -1)
+    b.bg:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.bg:Hide()
+    b.mark = b:CreateTexture(nil, "ARTWORK")
+    b.mark:SetPoint("TOPLEFT", 1, -1)
+    b.mark:SetPoint("BOTTOMLEFT", 1, 1)
+    b.mark:SetWidth(3)
+    b.mark:Hide()
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(16, 16)
+    b.icon:SetPoint("LEFT", 18, 0)
+    b.icon:SetTexture(NAV_ICON_PATH .. icon)
+    b.text = W.Text(b, 0, "textDim")
+    b.text:SetPoint("LEFT", 44, 0)
+    b.text:SetText(label) -- normal case, so the uppercase headings stand out
+    W.OnAccent(function(r, g, bl)
+        b.mark:SetColorTexture(r, g, bl, 1)
+        paintNav(b)
+    end)
+    b:SetScript("OnEnter", function(self) self.hovered = true paintNav(self) end)
+    b:SetScript("OnLeave", function(self) self.hovered = nil paintNav(self) end)
+    return b
+end
+
 local function buildSidebar()
     local side = CreateFrame("Frame", nil, frame)
     side:SetPoint("TOPLEFT")
@@ -377,9 +410,25 @@ local function buildSidebar()
     maker:SetPoint("BOTTOMLEFT", 18, 8)
     maker:SetText("by Allemano Addons")
 
+    -- Above the pages, always in sight: put everything Arbiter shows on screen where you want it.
+    local move = navRow(side, LOGO_H + 6, "move", "Move windows")
+    move:HookScript("OnEnter", function(self)
+        W.ShowTooltip(self, "Shows everything Arbiter puts on screen, so you can drag it all into place (/art move).")
+    end)
+    move:HookScript("OnLeave", function() W.HideTooltip() end)
+    move:SetScript("OnClick", function()
+        W.HideTooltip()
+        ART.MoveMode.Start()
+    end)
+    frame.moveButton = move
+    local under = W.Fill(side, "line", 1, "BORDER")
+    under:SetPoint("TOPLEFT", 14, -(LOGO_H + ITEM_H + 12))
+    under:SetPoint("TOPRIGHT", -14, -(LOGO_H + ITEM_H + 12))
+    under:SetHeight(1)
+
     -- Scrolling navigation.
     local scroll = CreateFrame("ScrollFrame", nil, side)
-    scroll:SetPoint("TOPLEFT", 0, -LOGO_H)
+    scroll:SetPoint("TOPLEFT", 0, -(LOGO_H + ITEM_H + 13))
     scroll:SetPoint("BOTTOMRIGHT", -1, FOOTER_H)
     local list = CreateFrame("Frame", nil, scroll)
     list:SetWidth(SIDEBAR_W - 1)
@@ -402,35 +451,9 @@ local function buildSidebar()
             y = y + HEADING_H
         end
         for _, entry in ipairs(section[2]) do
-            local b = CreateFrame("Button", nil, list)
+            local b = navRow(list, y, NAV_ICONS[entry.id] or "overview", entry.label)
             b.id = entry.id
             b.tabs = entry.tabs
-            b:SetPoint("TOPLEFT", 0, -y)
-            b:SetPoint("TOPRIGHT", 0, -y)
-            b:SetHeight(ITEM_H)
-            -- Selected entry: a bar at the edge and the accent color fading across the row.
-            b.bg = b:CreateTexture(nil, "BACKGROUND")
-            b.bg:SetPoint("TOPLEFT", 1, -1)
-            b.bg:SetPoint("BOTTOMRIGHT", -1, 1)
-            b.bg:Hide()
-            b.mark = b:CreateTexture(nil, "ARTWORK")
-            b.mark:SetPoint("TOPLEFT", 1, -1)
-            b.mark:SetPoint("BOTTOMLEFT", 1, 1)
-            b.mark:SetWidth(3)
-            b.mark:Hide()
-            b.icon = b:CreateTexture(nil, "ARTWORK")
-            b.icon:SetSize(16, 16)
-            b.icon:SetPoint("LEFT", 18, 0)
-            b.icon:SetTexture(NAV_ICON_PATH .. (NAV_ICONS[entry.id] or "overview"))
-            b.text = W.Text(b, 0, "textDim")
-            b.text:SetPoint("LEFT", 44, 0)
-            b.text:SetText(entry.label) -- normal case, so the uppercase headings stand out
-            W.OnAccent(function(r, g, bl)
-                b.mark:SetColorTexture(r, g, bl, 1)
-                paintNav(b)
-            end)
-            b:SetScript("OnEnter", function(self) self.hovered = true paintNav(self) end)
-            b:SetScript("OnLeave", function(self) self.hovered = nil paintNav(self) end)
             -- Back to the tab that was open last in this entry.
             b:SetScript("OnClick", function(self)
                 local last = ART.db.window.tabs and ART.db.window.tabs[self.id]
@@ -559,9 +582,6 @@ local function buildHeader()
     scaleText:SetPoint("RIGHT", scale, "LEFT", -10, 0)
     scaleText:SetText("Scale")
     frame.scaleSlider = scale
-    local move = W.Button(header, "Move windows", nil, function() ART.MoveMode.Start() end, 22)
-    move:SetPoint("RIGHT", scaleText, "LEFT", -18, 0)
-    move.tooltip = "Shows everything Arbiter puts on screen, so you can drag it all into place (/art move)."
 
     -- Quick actions along the bottom of the header, right to left.
     header.note = W.Button(header, "Send note", "accent", function()

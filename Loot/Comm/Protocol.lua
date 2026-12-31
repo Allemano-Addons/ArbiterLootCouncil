@@ -324,6 +324,25 @@ specs.COUNCIL_BATCH = {
 			local ok, reason = checkVoteUpdate(vote)
 			if not ok then return fail(reason) end
 		end
+		-- How many have answered each item, when nothing more is waiting to be sent.
+		if p.counts ~= nil then
+			if not isArray(p.counts, C.MAX_SESSION_ITEMS) then return fail("bad counts") end
+			for _, n in ipairs(p.counts) do
+				if type(n) ~= "number" then return fail("bad count") end
+			end
+		end
+		return true
+	end,
+}
+
+--- A council member who has fewer answers than the loot master counts asks for those items' answers.
+specs.COUNCIL_REQUEST = {
+	allowed = "council", channel = "WHISPER", sid = "active", seq = false,
+	validate = function(p)
+		if not isArray(p.items, C.MAX_SESSION_ITEMS) or #p.items == 0 then return fail("bad items") end
+		for _, item in ipairs(p.items) do
+			if type(item) ~= "number" or item < 1 or item ~= math.floor(item) then return fail("bad item") end
+		end
 		return true
 	end,
 }

@@ -320,6 +320,7 @@ ART:RegisterEvent("ADDON_LOADED", function(_, name)
     -- Before any window is built: the colours and corners of the chosen theme.
     ART.Theme:Apply(ART.db.settings.theme)
     if ALC and ALC.UI and ALC.UI.ApplyTheme then ALC.UI.ApplyTheme(ART.db.settings.theme) end
+    if ALC and ALC.MinimapButton and ALC.MinimapButton.ApplyTheme then ALC.MinimapButton:ApplyTheme() end
     ART.version = "0.16.3" -- the raid tools version, compared with players who run Allemano Raid Tools
     -- Errors from an older version were fixed (or are no longer relevant): drop them.
     for i = #ART.errors, 1, -1 do

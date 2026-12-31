@@ -107,6 +107,20 @@ local function build()
 	MinimapButton.button = button
 end
 
+-- The button is made before the theme is known: with square corners it gets its box and dot again.
+function MinimapButton:ApplyTheme()
+	if not (button and UI.square) then return end
+	button.bg:Hide()
+	button.border:Hide()
+	button.dot.fill:Hide()
+	button.bg = UI.NewFill(button)
+	UI.SetTextureColor(button.bg, c.bg)
+	button.border = UI.AddBorder(button, c.border, 1)
+	button.dot.fill = UI.NewFill(button.dot)
+	UI.SetTextureColor(button.dot.fill, c.gold)
+	self:Refresh()
+end
+
 function MinimapButton:IsRunning()
 	return ALC.Sessions:GetSummary().running
 end

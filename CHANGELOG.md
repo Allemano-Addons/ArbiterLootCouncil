@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0-beta
+**Everybody should update, the loot master and the council first of all.** Restart the game after updating: there is a new file.
+- **Council members who fall behind catch up.** In a large raid, a council member with fewer answers than the loot master gets the missing ones sent straight to them. Both need this version.
+- **Add answer.** The loot master can give an answer for somebody who is still "Waiting". It is marked "Set by the loot master", and the player's own answer replaces it if it comes.
+- **Move windows** is at the top of the menu.
+- **Square launcher button** in Arbiter Modern.
+- Fix: button borders went missing on some sides in windows that are scaled down.
+
 ## 0.13.0-beta
 **Everybody should update.**
 - **Downtime.** The speed timer shows how long the raid has been out of combat, on screen, on its page and when the raid is cleared.

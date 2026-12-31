@@ -660,7 +660,8 @@ flush = function()
 		end
 	end
 
-	local env = prepare("COUNCIL_BATCH", sid, { players = players, answers = answers, votes = votes }, "GROUP")
+	local counts = pendingCount == 0 and ALC.Candidates and ALC.Candidates:GetAnswerCounts() or nil
+	local env = prepare("COUNCIL_BATCH", sid, { players = players, answers = answers, votes = votes, counts = counts }, "GROUP")
 	local channel = Comm:GetGroupChannel()
 	if not env or not channel then return end
 	commit(env)

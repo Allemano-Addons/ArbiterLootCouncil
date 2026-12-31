@@ -8,6 +8,12 @@ local WIDTH, PAD = 480, 20
 local HEAD_H, FOOT_H, MAX_H = 92, 58, 520
 
 local NOTES = {
+    { version = "0.14.0-beta", items = {
+        { "The council catches up", "A council member who has missed answers gets them from the loot master. Both need this version." },
+        { "Add answer", "The loot master can answer for somebody who is still Waiting." },
+        { "Move windows", "Now at the top of the menu." },
+        { "Sharper look", "Square launcher button in Arbiter Modern, and borders no longer go missing." },
+    } },
     { version = "0.13.0-beta", items = {
         { "Downtime", "The speed timer shows how long the raid has been out of combat." },
         { "Starts at the first kill", "The speed timer no longer starts on a pull, so critters do not start it." },

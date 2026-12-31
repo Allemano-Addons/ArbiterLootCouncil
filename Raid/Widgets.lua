@@ -12,6 +12,11 @@ local pixelItems = {}
 local function applyPixel(item)
     local px = Theme:Pixel(item.frame)
     if item.axis == "h" then item.tex:SetHeight(px * item.n) else item.tex:SetWidth(px * item.n) end
+    -- snapped to the grid on its own, a one pixel line can round away to nothing
+    if item.tex.SetSnapToPixelGrid then
+        item.tex:SetSnapToPixelGrid(false)
+        item.tex:SetTexelSnappingBias(0)
+    end
 end
 
 function W.PixelSize(tex, frame, axis, n)
@@ -23,6 +28,7 @@ end
 local function refreshPixels()
     for i = 1, #pixelItems do applyPixel(pixelItems[i]) end
 end
+W.RefreshPixels = refreshPixels -- also after a window has been given another scale
 ART:RegisterEvent("UI_SCALE_CHANGED", refreshPixels)
 ART:RegisterEvent("DISPLAY_SIZE_CHANGED", refreshPixels)
 

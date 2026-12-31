@@ -164,6 +164,7 @@ local function layoutRow(row, index, compact)
 	local buttonHeight = compact and 22 or 34
 	row.vote:SetSize(BUTTON_W, buttonHeight)
 	row.award:SetSize(BUTTON_W, buttonHeight)
+	row.add:SetSize(BUTTON_W, buttonHeight)
 	row.compact = compact
 end
 
@@ -298,6 +299,13 @@ local function newRow(index)
 	row.award:SetSelected(true)
 	row.award.label:SetTextColor(c.gold[1], c.gold[2], c.gold[3], 1)
 	row.award:Hide()
+
+	-- For somebody who has not answered: the loot master can give the answer for them.
+	row.add = UI.NewButton(row, BUTTON_W, 34, L["Add answer"], function()
+		CouncilWindow:OpenRowMenu(row.candidate)
+	end)
+	row.add:SetPoint("RIGHT", row, "RIGHT", -12, 0)
+	row.add:Hide()
 
 	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	row:SetScript("OnClick", function(self, button)
@@ -1390,6 +1398,7 @@ local function renderRow(row, entry, myVote, topVotes, isLM, compact, open, isWi
 		row.award:Hide()
 	end
 	row.vote:SetShown(open and entry.response ~= "PASS" and not entry.waiting) -- nothing to vote on for a player who passed or has not answered
+	row.add:SetShown((isLM and open and entry.waiting) and true or false)
 	row:Show()
 end
 
@@ -1925,7 +1934,27 @@ end
 function CouncilWindow:GetRowMenu(name)
 	local session = ALC.Sessions:GetSession()
 	local candidate = ALC.Candidates:Get(name, focus)
-	if not session or not session.isCouncil or not candidate then return {} end
+	if not session or not session.isCouncil then return {} end
+	if not candidate then
+		-- Has not answered: the loot master can answer for them.
+		if not (session.isLM and ALC.Sessions:IsItemOpen(focus)) then return {} end
+		local waiting
+		for _, silent in ipairs(ALC.Candidates:GetSilent(focus)) do
+			if ALC:SameName(silent.name, name) then waiting = silent.name end
+		end
+		if not waiting then return {} end
+		local answers = { { label = L["Add answer"], header = true } }
+		for _, response in ipairs(ALC.Responses:GetSet()) do
+			answers[#answers + 1] = {
+				label = response.label, color = response.color,
+				onClick = function()
+					local ok, message = ALC.Candidates:AddResponse(waiting, response.id, focus)
+					if not ok and message then ALC:Print(message) end
+				end,
+			}
+		end
+		return answers
+	end
 	if not ALC.Sessions:IsItemOpen(focus) then
 		-- Awarded: the loot master can take the award back from the winner's row.
 		local awarded = session.items[focus] and session.items[focus].winner

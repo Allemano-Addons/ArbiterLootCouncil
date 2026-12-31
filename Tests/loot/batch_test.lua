@@ -60,6 +60,8 @@ runTimer()
 runTimer()
 check("then the rest", #H.sent == 2)
 local _, second = AceSerializer:Deserialize(H.sent[2].text)
+check("no count while answers are still waiting to be sent", env and env.p.counts == nil)
+check("the last message says how many have answered", second and type(second.p.counts) == "table" and #second.p.counts == 8)
 check("every answer was sent once", second and #env.p.answers + #second.p.answers == 30)
 check("much smaller than a whisper each", #H.sent[1].text + #H.sent[2].text < 30 * 2 * 150)
 
@@ -92,6 +94,39 @@ GetNumGroupMembers = function() return 5 end
 H.sent = {}
 Comm:SendCouncil({ ME, "Veyra Moo", "Kaelis Moo" }, "RECENT", sid, { days = 14, full = true, players = {} })
 check("a small group still whispers", #H.sent == 2 and H.sent[1].dist == "WHISPER")
+
+-- A council member with fewer answers than counted asks for them.
+local Candidates = ALC.Candidates
+local session = { sid = sid, isCouncil = true }
+ALC.Sessions.GetSession = function() return session end
+ALC.Sessions.IsItemOpen = function() return true end
+ALC.Council.IsCouncil = function() return true end
+local function requests()
+	local out = {}
+	for _, m in ipairs(H.sent) do
+		local _, e = AceSerializer:Deserialize(m.text)
+		if e and e.t == "COUNCIL_REQUEST" then out[#out + 1] = { e = e, m = m } end
+	end
+	return out
+end
+local have = #Candidates:GetList(8)
+H.deferTimers, H.timers, H.sent = true, {}, {}
+ALC.Events:Fire("ALC_COMM_COUNCIL_BATCH", "Ashvane Moo", sid, { counts = { 0, 0, 0, 0, 0, 0, 0, have + 2 }, answers = {}, votes = {}, players = {} }, 9, "RAID")
+check("it waits for messages still on their way", #requests() == 0)
+while #H.timers > 0 do runTimer() end
+local asked = requests()
+check("then asks the loot master for the item", #asked == 1 and asked[1].m.dist == "WHISPER" and asked[1].e.p.items[1] == 8 and #asked[1].e.p.items == 1)
+
+-- The loot master answers with that item's answers, one by one, to the one who asked.
+ALC.Events:Fire("ALC_COMM_CANDIDATE_UPDATE", "Ashvane Moo", sid, { item = 8, name = "Raider1 Moo", class = "WARRIOR", response = "BIS", gear = {} })
+session.isLM = true
+H.sent = {}
+ALC.Events:Fire("ALC_COMM_COUNCIL_REQUEST", "Veyra Moo", sid, { items = { 8 } })
+local _, reply = AceSerializer:Deserialize(H.sent[1] and H.sent[1].text or "")
+check("each answer is whispered to them", #H.sent == #Candidates:GetList(8) and reply and reply.t == "CANDIDATE_UPDATE" and H.sent[1].dist == "WHISPER")
+H.sent = {}
+ALC.Events:Fire("ALC_COMM_COUNCIL_REQUEST", "Veyra Moo", sid, { items = { 8 } })
+check("but not again straight away", #H.sent == 0)
 
 H.deferTimers = false
 end
