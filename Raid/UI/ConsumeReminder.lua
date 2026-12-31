@@ -282,7 +282,9 @@ local function drawRow()
         if win then win:Hide() end
         return
     end
+    Reminder.unsure = nil
     local list, missing, low, wait = rows()
+    if Reminder.unsure then wait = math.min(wait or 6, 6) end -- a tooltip was not finished: look again
     if wait then
         nextLook = C_Timer.NewTimer(math.max(1, wait), function() ART:Call("consume reminder", update) end)
     end

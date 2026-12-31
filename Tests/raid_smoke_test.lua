@@ -492,6 +492,22 @@ step("open window", function()
     assert(f and f._shown, "window not shown")
     assert(ART.db.window.page == "home", "not on home")
 end)
+step("consume reminder: food whose tooltip is late is found the next time", function()
+    local oldInfo, oldInstant, oldNow = C_TooltipInfo, C_Item and C_Item.GetItemInfoInstant, now
+    local loaded = false
+    C_TooltipInfo = { GetItemByID = function()
+        local lines = { { leftText = "Bear Bruscitti" }, { leftText = "Requires Level 45" } }
+        if loaded then lines[3] = { leftText = "Use: ... you will become well fed and gain 20 Strength" } end
+        return { lines = lines }
+    end }
+    C_Item = C_Item or {}
+    C_Item.GetItemInfoInstant = function() return 250070, "", "", "", 1, 0, 5 end
+    assert(ART.ConsumeReminder.KindOf(250070) == nil, "not loaded yet")
+    loaded = true
+    now = now + 6
+    assert(ART.ConsumeReminder.KindOf(250070) == "food", "found once the text is there")
+    C_TooltipInfo, C_Item.GetItemInfoInstant, now = oldInfo, oldInstant, oldNow
+end)
 step("sidebar: a short menu, the pages as tabs, tools not built left out", function()
     local entries, tabs = {}, {}
     for f, s in pairs(scripts) do
@@ -589,6 +605,51 @@ step("role filter: groups that need the role, and everything when unsure", funct
     assert(ART.QoL.Needs(2, { HEALER = true }) == true, "healer needed")
     assert(ART.QoL.Needs(3, { TANK = true }) == true, "unreadable is shown")
     _G.C_LFGList = real
+end)
+step("movable windows: dragged, remembered and put back", function()
+    local shows, at = {}, nil
+    local frame = { GetScale = function() return 1 end, GetFrameLevel = function() return 1 end,
+        SetPoint = function(_, _, _, _, x, y) at = { x, y } end, ClearAllPoints = function() end,
+        HookScript = function(_, _, fn) shows[#shows + 1] = fn end,
+        SetMovable = function() end, StartMoving = function() end, StopMovingOrSizing = function() end,
+        GetLeft = function() return 100 end, GetTop = function() return 500 end }
+    _G.TradeFrame = frame
+    ART.QoL.SetMovable(true)
+    assert(#shows == 1, "no handle")
+    ART.db.settings.windowPlaces.TradeFrame = { x = 40, y = 300 }
+    shows[1]()
+    assert(at and at[1] == 40 and at[2] == 300, "not put back")
+    ART.QoL.ResetPlaces()
+    assert(next(ART.db.settings.windowPlaces) == nil, "places kept")
+    ART.QoL.SetMovable(false)
+    _G.TradeFrame = nil
+end)
+step("vendor: everything in one list, right click buys", function()
+    local bought = {}
+    _G.MerchantFrame = CreateFrame("Frame")
+    MerchantFrame:Show()
+    MerchantFrame.GetHeight = function() return 420 end
+    local real = { GetMerchantNumItems, GetMerchantItemInfo, GetMerchantItemLink, BuyMerchantItem, GetMoney }
+    _G.GetMerchantNumItems = function() return 30 end
+    _G.GetMerchantItemInfo = function(i) return "Item " .. i, 1, i * 100, 1, -1, true, true, i == 2 end
+    _G.GetMerchantItemLink = function() return "item:1" end
+    _G.BuyMerchantItem = function(i) bought[#bought + 1] = i end
+    _G.GetMoney = function() return 1000 end
+    ART.QoL.SetVendor(true)
+    assert(_G.ArbiterVendorList and ArbiterVendorList._shown, "no list")
+    local n = 0
+    for f, s in pairs(scripts) do
+        if s.OnClick and f.index and f.price then
+            n = n + 1
+            if f.index <= 2 then s.OnClick(f, "RightButton") end
+        end
+    end
+    assert(n == 30, "items shown: " .. n)
+    assert(#bought == 1 and bought[1] == 1, "bought: " .. #bought)
+    ART.QoL.SetVendor(false)
+    assert(not ArbiterVendorList._shown, "still shown")
+    _G.GetMerchantNumItems, _G.GetMerchantItemInfo, _G.GetMerchantItemLink, _G.BuyMerchantItem, _G.GetMoney = unpack(real, 1, 5)
+    _G.MerchantFrame = nil
 end)
 step("summon: said in the group chat once, not in combat, not when switched off", function()
     local before = #chatLines
@@ -807,7 +868,7 @@ step("/art cpu: times the modules and puts them back", function()
     assert(report:find("call test work", 1, true) and report:find("event ARBITER_TEST_EVENT", 1, true), "calls and events too")
     debugprofilestop = nil
 end)
-step("speed timer: first pull to last boss, records, reset", function()
+step("speed timer: first kill to last boss, records, reset", function()
     local Speed = ART.SpeedTimer
     local pullsBefore = #ART.db.pulls
     local dead = 0
@@ -821,9 +882,22 @@ step("speed timer: first pull to last boss, records, reset", function()
         dead = dead + 1
         fire("ENCOUNTER_END", id, name, 9, 40, 1)
     end
+    local realExists, realDead, realPlayer, kind = UnitExists, UnitIsDead, UnitIsPlayer, "elite"
+    UnitExists = function(u) return u == "target" end
+    UnitIsDead = function(u) return u == "target" end
+    UnitIsPlayer = function() return false end
+    UnitIsFriend = function() return false end
+    UnitClassification = function() return kind end
+    local function trashKill() fire("UNIT_HEALTH", "target") end
     local function clear(trash, first)
         dead = 0
         fire("PLAYER_REGEN_DISABLED") -- the first trash pull
+        assert(not Speed.Run() or Speed.Run().finished, "a pull alone starts nothing")
+        kind = "normal"
+        trashKill()
+        assert(not Speed.Run() or Speed.Run().finished, "a critter starts nothing")
+        kind = "elite"
+        trashKill()
         advance(trash)
         kill(1, "Root", first)
         kill(2, "Branch", 100)
@@ -868,11 +942,12 @@ step("speed timer: first pull to last boss, records, reset", function()
     Speed.Reset()
     assert(not Speed.Run(), "reset")
     fire("PLAYER_REGEN_DISABLED")
+    trashKill()
     assert(not Speed.Run(), "not the fight that was going on")
     kill(1, "Root", 5)
     assert(Speed.Run() and not Speed.Run().partial, "the next boss pull starts again")
     Speed.Reset()
-    fire("ENCOUNTER_START", 2, "Branch", 9, 40)
+    kill(2, "Branch", 5)
     assert(Speed.Run().partial, "a boss was already dead: not counted")
     Speed.Reset()
 
@@ -880,6 +955,30 @@ step("speed timer: first pull to last boss, records, reset", function()
     fire("ENCOUNTER_START", 2, "Branch", 9, 40)
     assert(not Speed.Run(), "off means off")
     ART.db.settings.speedTimer = true
+
+    -- Downtime: the seconds of the run with nobody in combat.
+    Speed.Forget("Barrow Deeps")
+    advance(9 * 3600)
+    ART.db.speed.run = nil
+    dead = 0
+    local realLock, realAffecting, combat = InCombatLockdown, UnitAffectingCombat, true
+    UnitAffectingCombat = function() return false end
+    InCombatLockdown = function() return combat end
+    fire("ZONE_CHANGED_NEW_AREA") -- in the raid: the once-a-second look starts
+    fire("PLAYER_REGEN_DISABLED")
+    trashKill()
+    advance(20)
+    combat = false
+    advance(30) -- the ticker sees the fight over
+    combat = true
+    advance(10)
+    local down = Speed.Downtime()
+    assert(down >= 28 and down <= 31, "downtime: " .. tostring(down))
+    kill(1, "Root", 5)
+    kill(2, "Branch", 5)
+    assert(Speed.Run().finished and Speed.Run().downtime == down, "kept with the run")
+    InCombatLockdown, UnitAffectingCombat = realLock, realAffecting
+    UnitExists, UnitIsDead, UnitIsPlayer, UnitIsFriend, UnitClassification = realExists, realDead, realPlayer, nil, nil
     Speed.Forget("Barrow Deeps")
     instance[1], instance[2], instance[3] = oldInstance[1], oldInstance[2], oldInstance[3]
     GetNumSavedInstances, GetSavedInstanceInfo = nil, nil

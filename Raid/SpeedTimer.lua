@@ -1,6 +1,7 @@
--- Speed timer: how long the raid takes, counted like Warcraft Logs' speed: from the first pull (trash
--- or boss) to the kill of the last boss. Every boss kill is a split, compared with the best one and with
--- the run before. This file is the timer and its records; UI/SpeedTimer.lua is the window and the page.
+-- Speed timer: how long the raid takes, from the first kill (trash or boss) to the kill of the last
+-- boss. A first boss kill counts from its pull. A pull alone starts nothing, so critters and the like
+-- do not. Every boss kill is a split, compared with the best one and with the run before. Downtime is
+-- the part of the run in which nobody in the group was fighting. This file is the timer and its records; UI/SpeedTimer.lua is the window and the page.
 --
 -- A run that was started when bosses were already dead (joined late, reset halfway) is "partial": it is
 -- shown, but it never becomes a record. Times are server time in whole seconds, so a run survives a
@@ -108,19 +109,40 @@ local function archive(run)
     while #z.runs > KEPT do tremove(z.runs) end
 end
 
-local function start(zone, at)
+-- Seconds of the run in which nobody was fighting.
+function Speed.Downtime(run)
+    run = run or db().run
+    if not run then return nil end
+    local total = run.downtime or 0
+    if run.downSince and not run.finished then total = total + max(0, now() - run.downSince) end
+    return total
+end
+
+-- Starts or ends a stretch of downtime, by whether somebody is fighting now.
+local function mark(busy)
+    local run = db().run
+    if not run or run.finished then return end
+    if busy and run.downSince then
+        run.downtime = Speed.Downtime(run)
+        run.downSince = nil
+    elseif not busy and not run.downSince then
+        run.downSince = now()
+    end
+end
+
+local function start(zone, at, deadBefore)
     local d = db()
     local old = d.run
     archive(old)
-    local dead = lockout(zone)
+    local dead = deadBefore or lockout(zone)
     d.run = { zone = zone, start = floor(at or now()), splits = {},
         -- bosses already dead, or a run of this raid thrown away after a kill: not a clean clear
         partial = ((dead or 0) > 0 or (d.thrown == zone and (d.thrownAt or 0) > now() - CONTINUE)) or nil }
     changed()
 end
 
--- A pull: start the clock unless a run of this raid is already going (or just ended).
-function Speed.Pull(at)
+-- Start the clock unless a run of this raid is already going (or just ended).
+function Speed.Begin(at, deadBefore)
     local zone = Speed.Here()
     if not (zone and settings().speedTimer) then return end
     local run = db().run
@@ -129,11 +151,15 @@ function Speed.Pull(at)
         if not run.finished and age < CONTINUE then return end
         if run.finished and age - run.finished < NEW_AFTER then return end
     end
-    start(zone, at)
+    start(zone, at, deadBefore)
 end
 
 local function finish(run, seconds)
     if run.finished then return end
+    -- downtime up to the last boss kill: what came after it is not part of the run
+    local last = run.splits[#run.splits]
+    run.downtime = last and last.down or Speed.Downtime(run)
+    run.downSince = nil
     run.finished = seconds
     local z = Speed.Zone(run.zone)
     if not run.partial then
@@ -141,7 +167,8 @@ local function finish(run, seconds)
         if not z.best or seconds < z.best.time then z.best = { time = seconds, date = run.start } end
     end
     archive(run)
-    ART:Print(("%s cleared in %s%s."):format(run.zone, Speed.Format(seconds),
+    ART:Print(("%s cleared in %s, %s of it out of combat%s."):format(run.zone, Speed.Format(seconds),
+        Speed.Format(run.downtime),
         run.partial and " (not counted: the timer started late)"
             or run.prevBest and (" (%s against the best)"):format(Speed.Diff(seconds, run.prevBest)) or ""))
     changed()
@@ -159,13 +186,16 @@ local function checkDone()
     end
 end
 
+local deadAtPull -- bosses already dead when the fight that is going on started
+
 -- A boss died.
 function Speed.Kill(boss, id, duration)
     local zone = Speed.Here()
     if not (zone and settings().speedTimer) then return end
     local run = db().run
     if not run or run.zone ~= zone or run.finished then
-        Speed.Pull(now() - (duration or 0))
+        -- the lockout may already count this kill, so what it said at the pull is used
+        Speed.Begin(now() - (duration or 0), deadAtPull)
         run = db().run
     end
     if not run or run.zone ~= zone or run.finished then return end
@@ -180,7 +210,8 @@ function Speed.Kill(boss, id, duration)
     for _, s in ipairs(z.runs[1] and z.runs[1].splits or {}) do
         if s.boss == boss then previous = s.t end
     end
-    run.splits[#run.splits + 1] = { boss = boss, id = id, t = t, best = z.splits[boss], previous = previous }
+    run.splits[#run.splits + 1] = { boss = boss, id = id, t = t, best = z.splits[boss], previous = previous,
+        down = Speed.Downtime(run) }
     if not run.partial and (not z.splits[boss] or t < z.splits[boss]) then z.splits[boss] = t end
     if RequestRaidInfo then RequestRaidInfo() end
     checkDone()
@@ -193,8 +224,9 @@ function Speed.Stop()
     if run and not run.finished and #run.splits > 0 then finish(run, run.splits[#run.splits].t) end
 end
 
--- Throws the run away. The next pull starts a new one (not the fight that is going on now).
+-- Throws the run away. The next kill starts a new one (not one of the fight that is going on now).
 local holding
+local lastBusy -- when somebody in the group was last seen fighting
 function Speed.Reset()
     local d = db()
     local run = d.run
@@ -202,7 +234,7 @@ function Speed.Reset()
     if #run.splits > 0 and not run.finished then d.thrown, d.thrownAt = run.zone, now() end
     if run.finished then archive(run) end
     d.run = nil
-    holding = true
+    holding, lastBusy = true, nil
     changed()
 end
 
@@ -224,7 +256,45 @@ local function fighting()
     return false
 end
 
--- Once a second inside a raid: somebody else may have pulled.
+-- Trash kills. There is no combat log, so a kill is a dead elite enemy that somebody targets or has a
+-- nameplate for. Critters are not elite.
+local ELITE = { elite = true, rareelite = true, rare = true, worldboss = true }
+local function plain(v)
+    if issecretvalue and issecretvalue(v) then return nil end
+    return v
+end
+
+local function deadElite(unit)
+    if not (plain(UnitExists(unit)) and plain(UnitIsDead(unit))) then return false end
+    if plain(UnitIsPlayer(unit)) or plain(UnitIsFriend("player", unit)) then return false end
+    return ELITE[plain(UnitClassification(unit)) or ""] == true
+end
+
+-- Only during a fight or right after it: a corpse found lying there is not a kill of ours.
+local function mayStart()
+    return not holding and lastBusy and now() - lastBusy <= 5 and Speed.Here() and settings().speedTimer
+end
+
+local function started()
+    local run = db().run
+    return run and run.zone == Speed.Here() and not run.finished
+end
+
+local function lookAt(unit)
+    if not mayStart() or started() or not deadElite(unit) then return end
+    Speed.Begin()
+    mark(fighting())
+end
+
+local function lookAround()
+    if not mayStart() or started() then return end
+    lookAt("target")
+    lookAt("mouseover")
+    for _, m in ipairs(ART.Compat.GroupMembers()) do lookAt(m.unit .. "target") end
+    for i = 1, 40 do lookAt("nameplate" .. i) end
+end
+
+-- Once a second inside a raid.
 local ticker
 local function tick()
     if not Speed.Here() or not settings().speedTimer then
@@ -232,12 +302,16 @@ local function tick()
             ticker:Cancel()
             ticker = nil
         end
+        mark(false) -- out of the raid: nobody is fighting there
         changed()
         return
     end
     local busy = fighting()
     if holding and not busy then holding = false end
-    if busy and not holding then Speed.Pull() end
+    if busy then lastBusy = now() end
+    local run = db().run
+    if run and run.zone == Speed.Here() then mark(busy) end
+    lookAround()
     changed()
 end
 
@@ -251,11 +325,22 @@ end
 
 ART:RegisterEvent("PLAYER_ENTERING_WORLD", function() C_Timer.After(1, function() ART:Call("speed timer", watch) end) end)
 ART:RegisterEvent("ZONE_CHANGED_NEW_AREA", watch)
-ART:RegisterEvent("PLAYER_REGEN_DISABLED", function() if not holding then Speed.Pull() end end)
-ART:RegisterEvent("ENCOUNTER_START", function()
-    holding = false
-    Speed.Pull()
+ART:RegisterEvent("PLAYER_REGEN_DISABLED", function()
+    if not Speed.Here() then return end
+    lastBusy = now()
+    mark(true)
 end)
+ART:RegisterEvent("ENCOUNTER_START", function()
+    local zone = Speed.Here()
+    if not zone then return end
+    holding, lastBusy = false, now()
+    deadAtPull = lockout(zone) or 0
+    mark(true)
+end)
+ART:RegisterEvent("UNIT_HEALTH", function(_, unit)
+    if unit == "target" or (type(unit) == "string" and unit:find("^nameplate")) then lookAt(unit) end
+end)
+ART:RegisterEvent("NAME_PLATE_UNIT_REMOVED", function(_, unit) lookAt(unit) end)
 ART:RegisterEvent("UPDATE_INSTANCE_INFO", checkDone)
 ART.PullLog.OnPullEnd(function(_, entry)
     if entry.kill then Speed.Kill(entry.boss, entry.id, entry.duration) end

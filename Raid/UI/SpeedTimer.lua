@@ -35,7 +35,7 @@ end
 
 local function demoData()
     return {
-        run = { zone = "Test raid", start = GetServerTime() - 1394, splits = {
+        run = { zone = "Test raid", start = GetServerTime() - 1394, downtime = 312, splits = {
             { boss = "First boss", t = 252, best = 265 },
             { boss = "Second boss", t = 561, best = 548 },
             { boss = "Third boss", t = 930, best = 958 },
@@ -47,7 +47,7 @@ end
 
 local function confirmReset()
     if not Speed.Run() then return end
-    W.Confirm("Reset the speed timer? The next pull starts it again.", "Reset", function() Speed.Reset() end)
+    W.Confirm("Reset the speed timer? The next kill starts it again.", "Reset", function() Speed.Reset() end)
 end
 
 --------------------------------------------------------------------------------
@@ -84,6 +84,7 @@ local function updateChrome()
     shadow(win.title)
     shadow(win.time)
     shadow(win.total)
+    shadow(win.down)
     for _, l in ipairs(win.lines) do
         shadow(l.name)
         shadow(l.time)
@@ -131,6 +132,8 @@ local function makeWindow()
     win.total = label(win, "", -2, "textDim")
     win.total:SetPoint("TOPRIGHT", -10, -30)
     win.total:SetJustifyH("RIGHT")
+    win.down = label(win, "", -2, "textDim")
+    win.down:SetPoint("TOPLEFT", 10, -48)
     win.lines = {}
     win.reset = W.Button(win, "Reset", nil, function()
         if not demo then return confirmReset() end
@@ -155,7 +158,7 @@ local function line(i)
     l.name = label(win, "", -2, "text")
     l.time = label(win, "", -2, "text")
     l.diff = label(win, "", -2, "textDim")
-    local y = -(50 + (i - 1) * LINE_H)
+    local y = -(66 + (i - 1) * LINE_H)
     l.name:SetPoint("TOPLEFT", 10, y)
     l.name:SetWidth(WIN_W - 130)
     l.time:SetPoint("TOPRIGHT", win, "TOPRIGHT", -62, y)
@@ -189,7 +192,11 @@ function updateWindow()
     local showBest = ART.db.settings.speedShowBest
     local splits = run and run.splits or {}
     win.title:SetText(zone .. (z and z.total and ("  %d/%d"):format(#splits, z.total) or ""))
-    win.time:SetText(run and Speed.Format(run.finished or (GetServerTime() - run.start)) or "0:00")
+    local elapsed = run and (run.finished or (GetServerTime() - run.start))
+    win.time:SetText(run and Speed.Format(elapsed) or "0:00")
+    local down = run and Speed.Downtime(run)
+    win.down:SetText(run and ("Downtime %s  (%d%%)"):format(Speed.Format(down),
+        elapsed > 0 and floor(down * 100 / elapsed + 0.5) or 0) or "")
     if run and run.finished and not run.partial and run.prevBest and showBest then
         win.total:SetText(diffText(run.finished, run.prevBest))
     elseif run and run.partial then
@@ -197,7 +204,7 @@ function updateWindow()
     elseif showBest and z and z.best then
         win.total:SetText("best " .. Speed.Format(z.best.time))
     else
-        win.total:SetText(run and "" or "waiting for a pull")
+        win.total:SetText(run and "" or "waiting for a kill")
     end
     for i, s in ipairs(splits) do
         local l = line(i)
@@ -212,7 +219,7 @@ function updateWindow()
     end
     win.reset:SetDisabled(not run and "Nothing to reset." or nil)
     win.canStop = run ~= nil and not run.finished and #splits > 0 and not z.total
-    win:SetHeight(50 + #splits * LINE_H + 38)
+    win:SetHeight(66 + #splits * LINE_H + 38)
     win:Show()
     updateChrome()
 end
@@ -232,7 +239,7 @@ Main.RegisterPage("speedtimer", function(outer)
 
     local onText = label(page, "Speed timer")
     onText:SetPoint("TOPLEFT", PAD, -20)
-    local onHelp = label(page, "From the first pull to the last boss, like Warcraft Logs counts speed.", -2, "textFaint")
+    local onHelp = label(page, "From the first kill (trash or boss) to the last boss. Downtime: nobody in combat.", -2, "textFaint")
     onHelp:SetPoint("TOPLEFT", PAD, -38)
     local on = W.Toggle(page, function(v) ART:SetSetting("speedTimer", v) Main.Refresh() end)
     on:SetPoint("TOPLEFT", 460, -22)
@@ -350,13 +357,18 @@ Main.RegisterPage("speedtimer", function(outer)
                 total and (Speed.Format(total) .. (showBest and current.prevBest and (" " .. diffText(total, current.prevBest)) or "")) or "-",
                 showBest and Speed.Format(z.best and z.best.time) or "",
                 before and Speed.Format(before.finished) or "-" }
+            local function downOf(r)
+                if not (r and (r.downtime or r.downSince)) then return "-" end
+                return Speed.Format(Speed.Downtime(r))
+            end
+            lines[#lines + 1] = { "Downtime", downOf(current), "", downOf(before) }
             if current then
                 lines[#lines + 1] = { date("Run of %d %b %H:%M", current.start)
                     .. (current.partial and " (not counted: started late)" or ""), "", "", "" }
             end
         end
         if #lines == 0 then
-            lines[1] = { "Nothing timed yet. The clock starts at the first pull in a raid.", "", "", "" }
+            lines[1] = { "Nothing timed yet. The clock starts at the first kill in a raid.", "", "", "" }
         end
         for i, values in ipairs(lines) do
             local r = row(i)

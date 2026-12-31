@@ -150,6 +150,9 @@ local DEFAULT_SETTINGS = {
     windowHeights = {},         -- quality of life: [window] = height of the group finder or guild window
     lfgRoleFilter = false,      -- quality of life: Tank/Healer/DPS buttons in Looking For Group
     lfgRoles = {},              -- the roles chosen there
+    windowMove = false,         -- quality of life: the game's windows can be dragged
+    windowPlaces = {},          -- and where each one was left
+    vendorAll = false,          -- quality of life: all of a vendor's items in one list
     buyWhen = "resting",        -- your consume list's "to buy" icons: "resting", "always" or "off"
     reminderIgnore = {},        -- [item id] = true: not in the row
     manaWatch = false,          -- the healers' mana on screen (ManaWatch.lua)
@@ -180,7 +183,7 @@ local DEFAULT_SETTINGS = {
     logDungeons = false,   -- ... and in 5-man dungeons
     advancedLogging = true, -- switch on advanced combat logging with it (Warcraft Logs)
     logAnnounce = true,    -- say in chat when the log starts or stops
-    speedTimer = true,     -- time the raid from the first pull to the last boss (SpeedTimer.lua)
+    speedTimer = true,     -- time the raid from the first kill to the last boss (SpeedTimer.lua)
     speedShowBest = true,  -- compare with the best times
     speedTransparent = false, -- only the text of the timer on screen, no box behind it
     consumeCheck = true,   -- snapshot consumes at each boss pull (ConsumeLog.lua)

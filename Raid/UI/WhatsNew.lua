@@ -8,6 +8,13 @@ local WIDTH, PAD = 480, 20
 local HEAD_H, FOOT_H, MAX_H = 92, 58, 520
 
 local NOTES = {
+    { version = "0.13.0-beta", items = {
+        { "Downtime", "The speed timer shows how long the raid has been out of combat." },
+        { "Starts at the first kill", "The speed timer no longer starts on a pull, so critters do not start it." },
+        { "Vendor in one list", "Everything a vendor sells at once. Turn it on under Quality of life." },
+        { "Windows stay on screen", "A moved guild window could end up outside the screen." },
+        { "Buff food", "Food that was sometimes missing from the consume reminder is found." },
+    } },
     { version = "0.12.0-beta", items = {
         { "Game windows", "Bigger or smaller group finder, guild and other windows of the game. Quality of life in the menu. /art qol" },
         { "Taller lists", "The guild window and Looking For Group can show more at once." },

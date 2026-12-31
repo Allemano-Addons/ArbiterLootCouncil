@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.0-beta
+**Everybody should update.**
+- **Downtime.** The speed timer shows how long the raid has been out of combat, on screen, on its page and when the raid is cleared.
+- **The speed timer starts at the first kill** (a trash mob that is elite, or a boss), no longer at the first pull, so critters do not start it. Times are not quite comparable with records set before.
+- **Vendor in one list.** Everything a vendor sells beside its window instead of ten at a time: right click buys. Off until you turn it on under Quality of life.
+- **A clearer Quality of life page**, with a section for each thing.
+- Fix: a moved window, such as the guild window, could end up outside the screen after a reload.
+- Fix: buff food such as Bear Bruscitti was sometimes missing from the consume reminder.
+
 ## 0.12.0-beta
 **Everybody should update.** Restart the game after updating: there are new files.
 - **Quality of life: game windows.** A new section in the menu (`/art qol`). Make the game's windows bigger or smaller: group finder, guild, character, quest log, vendor, professions, auction house, mail and more.

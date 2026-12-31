@@ -27,9 +27,15 @@ local function itemName(id)
     return get and get(id) or nil
 end
 
-local foodCache = {}
+-- Only "yes" is remembered for good. The game loads the "Use:" text of a tooltip after the rest of
+-- it, so a tooltip without "Well Fed" can be one that is not finished: it is read again a bit later.
+local foodCache, notFood, looks = {}, {}, {}
 local function isBuffFood(id)
-    if foodCache[id] ~= nil then return foodCache[id] end
+    if foodCache[id] then return true end
+    if notFood[id] and GetTime() < notFood[id] then
+        if looks[id] < 5 then Reminder.unsure = true end
+        return false
+    end
     if not (C_TooltipInfo and C_TooltipInfo.GetItemByID) then return false end
     local data = C_TooltipInfo.GetItemByID(id)
     if not (data and data.lines and #data.lines > 1) then return false end -- not loaded yet: ask again later
@@ -38,7 +44,12 @@ local function isBuffFood(id)
         local text = line.leftText
         if type(text) == "string" and not secret(text) and text:lower():find("well fed", 1, true) then found = true end
     end
-    foodCache[id] = found
+    if found then
+        foodCache[id] = true
+    else
+        notFood[id], looks[id] = GetTime() + 5, (looks[id] or 0) + 1
+        if looks[id] < 5 then Reminder.unsure = true end
+    end
     return found
 end
 
