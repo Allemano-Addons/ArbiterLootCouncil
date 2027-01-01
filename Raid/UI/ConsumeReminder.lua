@@ -152,7 +152,7 @@ local function paint(b, row)
     b.id, b.slot = row.id, row.slot
     setUse(b, row)
     b.icon:SetTexture(iconOf(row.id))
-    local greyed = row.active and not row.soon
+    local greyed = row.active and not row.soon -- only in the list of food: the row has none of these
     if b.icon.SetDesaturated then b.icon:SetDesaturated(greyed) end
     b.icon:SetAlpha(greyed and 0.55 or 1)
     b.glow:SetShown(row.soon == true)
@@ -203,8 +203,7 @@ local function showFoods(anchor, choices)
     return down
 end
 
--- What goes in the row: what you carry, without the ones you switched off (and without the active ones when
--- only the missing are wanted).
+-- What goes in the row: what you carry and lack or are about to run out of, without the ones you switched off.
 local function rows()
     local out, missing, food, foodAt = {}, 0, {}, nil
     local list = Reminder.List()
@@ -213,8 +212,8 @@ local function rows()
     for _, row in ipairs(list) do
         local key = row.id .. ":" .. (row.slot or 0)
         if row.active then
-            ranOut[key] = row.soon and now + row.left + Reminder.SOON or nil
-            if row.left then look(row.soon and math.min(30, row.left + 0.5) or row.left - Reminder.SOON + 0.5) end
+            ranOut[key] = row.soon and now + row.left + Reminder.Soon() or nil
+            if row.left then look(row.soon and math.min(30, row.left + 0.5) or row.left - Reminder.Soon() + 0.5) end
         elseif ranOut[key] and now < ranOut[key] then
             -- it ran out while it was warned about: go on until it is used again
             row.soon = true
@@ -226,7 +225,7 @@ local function rows()
                 if #food == 1 then
                     if not row.active then missing = missing + 1 end
                     if row.soon then low = low + 1 end
-                    if not (row.active and not row.soon and db().reminderOnlyMissing) then
+                    if not row.active or row.soon then
                         foodAt = #out + 1
                         out[foodAt] = row
                     end
@@ -234,7 +233,7 @@ local function rows()
             else
                 if not row.active then missing = missing + 1 end
                 if row.soon then low = low + 1 end
-                if not (row.active and not row.soon and db().reminderOnlyMissing) then out[#out + 1] = row end
+                if not row.active or row.soon then out[#out + 1] = row end
             end
         end
     end
@@ -421,7 +420,7 @@ Main.RegisterPage("reminder", function(outer)
         fills[#fills + 1] = function() t:Set(db()[key]) end
     end
 
-    option("Consume reminder", "Click an icon to use it. Red glow: under 5 minutes left. Never shown in combat.", "consumeReminder", 20)
+    option("Consume reminder", "Click an icon to use it. Red glow: about to run out. Never shown in combat.", "consumeReminder", 20)
     label("Show it", 66)
     local when = W.Segment(page, { { value = "ready", label = "At ready check" }, { value = "always", label = "When missing" },
         { value = "instance", label = "Inside instances" } },
@@ -430,7 +429,11 @@ Main.RegisterPage("reminder", function(outer)
     fills[#fills + 1] = function() when:Set(db().reminderWhen) end
     option("In raids", "Off: the row is never shown inside a raid.", "reminderInRaid", 124)
     option("In dungeons", "Off: the row is never shown inside a dungeon.", "reminderInDungeon", 168)
-    option("Only the missing ones", "Off: what you already have on is shown too, greyed out with the time left.", "reminderOnlyMissing", 212)
+    label("Warn with less than", 212, "What has more time left than this is not in the row.")
+    local minutes = W.Slider(page, 1, 30, 1, 160, function(v) return math.floor(v + 0.5) .. " min" end,
+        function(v) ART:SetSetting("reminderMinutes", math.floor(v + 0.5)) end)
+    minutes:SetPoint("TOPLEFT", 500, -214)
+    fills[#fills + 1] = function() minutes:Set(db().reminderMinutes or 5) end
     label("Size", 262)
     local size = W.Slider(page, 0.6, 2, 0.05, 160, function(v) return math.floor(v * 100 + 0.5) .. " %" end,
         function(v) ART:SetSetting("reminderScale", v) end)

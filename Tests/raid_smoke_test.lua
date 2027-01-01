@@ -332,7 +332,7 @@ end
 
 step("ADDON_LOADED drops errors from older versions", function()
     -- Somebody who has switched Ctrl + wheel and the toolbar on since they became off by default.
-    ArbiterRaidDB = { quietDefaults = true, raidcheck = { popup = "all", leadPopup = true }, marks = { wheel = true }, toolbar = { shown = true }, errors = { { t = 1, where = "ADDON_ACTION_FORBIDDEN", msg = "SetRaidTarget()", v = "0.0.0" } },
+    ArbiterRaidDB = { quietDefaults = true, settings = { theme = "original" }, modernDefault = true, raidcheck = { popup = "all", leadPopup = true }, marks = { wheel = true }, toolbar = { shown = true }, errors = { { t = 1, where = "ADDON_ACTION_FORBIDDEN", msg = "SetRaidTarget()", v = "0.0.0" } },
         roster = { text = "Old\nRoster" } }
     fire("ADDON_LOADED", "Arbiter")
     assert(#ART.errors == 0, "old error kept")
@@ -1291,7 +1291,7 @@ step("consume reminder: missing from the bags, at a ready check, never in combat
     assert(not _G.ArbiterConsumeReminder:IsShown(), "nothing running out")
     local enchant = GetWeaponEnchantInfo
     GetWeaponEnchantInfo = function() return true, 200000, 0, 1 end
-    ART:SetSetting("reminderOnlyMissing", true)
+    ART:SetSetting("reminderScale", 1)
     assert(_G.ArbiterConsumeReminder:IsShown(), "running out")
     local glowing = 0
     for i = 1, 4 do
@@ -1300,12 +1300,19 @@ step("consume reminder: missing from the bags, at a ready check, never in combat
     end
     assert(glowing == 1, "one glows: " .. glowing)
     GetWeaponEnchantInfo = function() return false end
-    ART:SetSetting("reminderOnlyMissing", false)
+    ART:SetSetting("reminderScale", 1)
     assert(_G.ArbiterConsumeReminder:IsShown(), "ran out: still there")
     GetWeaponEnchantInfo = function() return true, 1200000, 0, 1 end
-    ART:SetSetting("reminderOnlyMissing", true)
-    ART:SetSetting("reminderOnlyMissing", false)
+    ART:SetSetting("reminderScale", 1)
     assert(not _G.ArbiterConsumeReminder:IsShown(), "used again")
+    -- the warning time is a setting: 8 minutes left is soon with 10, not with 5
+    GetWeaponEnchantInfo = function() return true, 480000, 0, 1 end
+    ART:SetSetting("reminderScale", 1)
+    assert(not _G.ArbiterConsumeReminder:IsShown(), "8 minutes left, warning at 5")
+    ART:SetSetting("reminderMinutes", 10)
+    assert(_G.ArbiterConsumeReminder:IsShown(), "8 minutes left, warning at 10")
+    ART:SetSetting("reminderMinutes", 5)
+    assert(not _G.ArbiterConsumeReminder:IsShown(), "back to 5")
     GetWeaponEnchantInfo = enchant
     ART.db.settings.reminderIgnore = {}
     ART:SetSetting("consumeReminder", false)

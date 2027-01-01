@@ -153,11 +153,11 @@ Main.RegisterPage("appearance", function(outer)
 
     p:Heading("Theme")
     local themes = W.Segment(page, Theme.THEMES, function(v)
-        if v == (ART.db.settings.theme or "original") then return end
+        if v == (ART.db.settings.theme or "modern") then return end
         ART:SetSetting("theme", v)
         askReload("The theme changes when the interface is reloaded.")
     end)
-    themes.refresh = function() themes:Set(ART.db.settings.theme or "original") end
+    themes.refresh = function() themes:Set(ART.db.settings.theme or "modern") end
     p:Row("Look", "Modern: darker, gold, square corners and capitals.", themes, 6)
 
     local grid = CreateFrame("Frame", nil, page)

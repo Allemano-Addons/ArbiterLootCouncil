@@ -101,7 +101,7 @@ end)
 local DEFAULT_SETTINGS = {
     debugComm = false,     -- print every addon message sent and received
     accent = "45C97E",       -- Arbiter green
-    theme = "original",     -- "original" or "modern" (see Theme.lua)
+    theme = "modern",       -- "original" or "modern" (see Theme.lua)
     palette = "default",    -- a color theme (Theme.PALETTES)
     useClassColor = false,
     font = "Friz Quadrata",
@@ -145,7 +145,7 @@ local DEFAULT_SETTINGS = {
     reminderWhen = "ready",     -- "ready", "always" (something missing) or "instance" (in raids and dungeons)
     reminderInRaid = true,
     reminderInDungeon = true,
-    reminderOnlyMissing = false,
+    reminderMinutes = 5,        -- warn with less than this left; what has more is not in the row
     reminderScale = 1,
     windowScales = {},          -- quality of life: [window] = size of one of the game's own windows
     windowHeights = {},         -- quality of life: [window] = height of the group finder or guild window
@@ -229,6 +229,12 @@ local function initDB()
         db.schema = 2
     end
     fillDefaults(db.settings, DEFAULT_SETTINGS)
+    -- Modern is the default look since 0.16.0: those with the old default are moved once (Appearance changes
+    -- it back).
+    if not db.modernDefault then
+        if db.settings.theme == "original" then db.settings.theme = "modern" end
+        db.modernDefault = true
+    end
     -- PI, Freedom and Fear Ward got voice files: once, for those who still have the game sound they started with
     if not db.voiceSounds then
         db.voiceSounds = true

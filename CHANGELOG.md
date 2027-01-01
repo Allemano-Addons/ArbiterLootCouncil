@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0-beta
+- **Choose when the consume reminder warns.** Anything from 1 to 30 minutes left, 5 by default. Preparation → Consume reminder.
+- **The reminder row only shows what you lack or are about to run out of.** What has more time left is no longer shown greyed out, and the "Only the missing ones" switch is gone.
+- **Arbiter Modern is the default look.** If you were on Arbiter Original you are moved once; General Settings → Appearance changes it back.
+
 ## 0.15.0-beta
 **Everybody should update.** Restart the game after updating: there are new files.
 - **Answers reach the council two ways.** A player's answer goes straight to the group as well as through the loot master. When a council member knows answers are missing, the voting window says so and fetches them. The player answering needs this version.

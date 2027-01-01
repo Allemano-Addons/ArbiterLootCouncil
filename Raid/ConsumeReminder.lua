@@ -112,11 +112,15 @@ local ELIXIR_BUFFS = { 17538, 11405, 3164, 2367, 17539, 11390, 11474, 26276, 219
 local FLASK_BUFFS = { 17624, 17626, 17627, 17628, 17629 }
 local FLASK_NAMES = { "^Flask of", "^Supreme Power$", "^Distilled Wisdom$", "^Chromatic Resistance$", "^Petrification$" }
 
--- With less than this left a consumable is about to run out: it is shown, and may be replaced.
-Reminder.SOON = 300
+-- With less than this left a consumable is about to run out: it is shown, and may be replaced. In seconds,
+-- from the "warn with less than" setting.
+function Reminder.Soon()
+    local settings = ART.db and ART.db.settings
+    return (settings and settings.reminderMinutes or 5) * 60
+end
 
 local function lasting(a)
-    return not (a.expires and a.expires > 0) or a.expires - GetTime() >= Reminder.SOON
+    return not (a.expires and a.expires > 0) or a.expires - GetTime() >= Reminder.Soon()
 end
 
 local function groupsOf(row)
@@ -235,7 +239,7 @@ function Reminder.List(everything)
         end
     end
     for _, row in ipairs(out) do
-        row.soon = row.active and row.left ~= nil and row.left < Reminder.SOON or false
+        row.soon = row.active and row.left ~= nil and row.left < Reminder.Soon() or false
     end
     if not everything then out = stacking(out, auras) end
     sort(out, function(a, b)
