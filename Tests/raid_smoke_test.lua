@@ -516,7 +516,7 @@ step("sidebar: a short menu, the pages as tabs, tools not built left out", funct
     end
     local count = 0
     for _ in pairs(entries) do count = count + 1 end
-    assert(count == 18, "sidebar entries: " .. count)
+    assert(count == 19, "sidebar entries: " .. count)
     assert(tabs.lootversions, "Versions under Settings")
     assert(tabs.summons == nil and tabs.buffs == nil and tabs.attendance == nil, "unbuilt tools should not be listed")
     assert(tabs.notes and tabs.raidcheck and tabs.loot and tabs.sr_import, "built tools have a tab")
@@ -3623,7 +3623,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 41, "not 41 pages: " .. count)
+    assert(count == 42, "not 42 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()
@@ -3702,7 +3702,7 @@ step("Arbiter Modern: every page opens", function()
             end
         end
     end
-    assert(count == 41, "not 41 pages: " .. count)
+    assert(count == 42, "not 42 pages: " .. count)
     local r, g, b = ART.Theme:Accent()
     assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
     ART.Main.Toggle("home")

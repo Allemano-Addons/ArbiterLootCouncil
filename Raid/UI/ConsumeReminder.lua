@@ -6,7 +6,7 @@ local _, ART = ...
 local Theme, W = ART.Theme, ART.Widgets
 local Main, Reminder = ART.Main, ART.ConsumeReminder
 
-local SIZE, GAP, MAX_ICONS, PAD = 36, 4, 16, 26
+local SIZE, MAX_ICONS, PAD = 36, 16, 26
 local AFTER_READY = 60 -- seconds the row stays after a ready check
 
 local win, buttons = nil, {}
@@ -18,6 +18,7 @@ local nextLook -- the timer for the next time something runs low or out
 local pageFill
 
 local function db() return ART.db.settings end
+local function gap() return db().reminderGap or 4 end
 
 local function place()
     local at = ART.db.consumeWindow
@@ -56,10 +57,12 @@ local function make()
     win:Hide()
 end
 
-local function makeButton(name)
-    local b = CreateFrame("Button", name, win, "SecureActionButtonTemplate")
+-- `sample`: the parent of a picture on the page, which uses nothing (a secure button there would lock the
+-- whole window in combat).
+local function makeButton(name, sample)
+    local b = CreateFrame("Button", name, sample or win, not sample and "SecureActionButtonTemplate" or nil)
     b:SetSize(SIZE, SIZE)
-    b:RegisterForClicks("AnyUp", "AnyDown")
+    if not sample then b:RegisterForClicks("AnyUp", "AnyDown") end
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -112,6 +115,7 @@ local function makeButton(name)
         if not self.id then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink("item:" .. self.id)
+        if sample then return GameTooltip:Show() end
         GameTooltip:AddLine(self.slot == 17 and "Click to use on your off hand." or self.slot == 16 and "Click to use on your main hand."
             or "Click to use.", 0.6, 0.8, 0.6)
         GameTooltip:Show()
@@ -124,7 +128,6 @@ local function button(i)
     local b = buttons[i]
     if b then return b end
     b = makeButton("ArbiterConsume" .. i)
-    b:SetPoint("TOPLEFT", (i - 1) * (SIZE + GAP), 0)
     b.label:SetPoint("TOP", b, "BOTTOM", 0, -2)
     buttons[i] = b
     return b
@@ -148,18 +151,52 @@ local function setUse(b, row)
     end
 end
 
-local function paint(b, row)
+local function dress(b, row)
     b.id, b.slot = row.id, row.slot
-    setUse(b, row)
     b.icon:SetTexture(iconOf(row.id))
     local greyed = row.active and not row.soon -- only in the list of food: the row has none of these
     if b.icon.SetDesaturated then b.icon:SetDesaturated(greyed) end
     b.icon:SetAlpha(greyed and 0.55 or 1)
-    b.glow:SetShown(row.soon == true)
+    b.glow:SetShown(row.soon == true and db().reminderGlow ~= false)
     if greyed then b.edge:SetColor(Theme:Color("line")) else b.edge:SetColor(0.95, 0.35, 0.3, 1) end
     b.count:SetText(row.count > 1 and tostring(row.count) or "")
     b.time:SetText(row.active and row.left and (math.ceil(row.left / 60) .. "m") or "")
     b:Show()
+end
+
+local function paint(b, row)
+    setUse(b, row)
+    dress(b, row)
+end
+
+local function caption(b, text)
+    b.label:SetText(text)
+    b.label:SetShown(db().reminderLabels ~= false)
+end
+
+-- What the page shows as an example of the row: one of each way an icon can look.
+local SAMPLE = {
+    { id = 13510, kind = "flask", count = 2 },
+    { id = 13452, kind = "elixir", count = 7, active = true, soon = true, left = 240 },
+    { id = 21023, kind = "food", count = 18 },
+    { id = 12404, kind = "weapon", slot = 16, count = 16 },
+}
+local function preview(parent)
+    parent.icons = parent.icons or {}
+    for i, row in ipairs(SAMPLE) do
+        local b = parent.icons[i]
+        if not b then
+            b = makeButton(nil, parent)
+            b.label:SetPoint("TOP", b, "BOTTOM", 0, -2)
+            parent.icons[i] = b
+        end
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", (i - 1) * (SIZE + gap()), 0)
+        dress(b, row)
+        caption(b, Reminder.Label(row))
+    end
+    parent:SetSize(#SAMPLE * (SIZE + gap()) - gap(), SIZE + 14)
+    return SIZE + 14
 end
 
 -- All your food is one icon: the one you last ate from the list, or the first. The rest are `choices`.
@@ -194,9 +231,9 @@ local function showFoods(anchor, choices)
         b.label:SetText(row.name or "")
         b:ClearAllPoints()
         if down then
-            b:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -(18 + (i - 1) * (SIZE + GAP)))
+            b:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -(18 + (i - 1) * (SIZE + gap())))
         else
-            b:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 18 + (i - 1) * (SIZE + GAP))
+            b:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 18 + (i - 1) * (SIZE + gap()))
         end
     end
     for i = #choices + 1, #foods do foods[i]:Hide() end
@@ -300,8 +337,10 @@ local function drawRow()
     local choices, anchor
     for i, row in ipairs(list) do
         local b = button(i)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", (i - 1) * (SIZE + gap()), 0)
         paint(b, row)
-        b.label:SetText(Reminder.Label(row))
+        caption(b, Reminder.Label(row))
         if row.choices and #row.choices > 1 then choices, anchor = row.choices, b end
     end
     for i = #list + 1, #buttons do buttons[i]:Hide() end
@@ -331,7 +370,7 @@ local function drawRow()
         for _, b in ipairs(foods) do b:Hide() end
         if win.arrow then win.arrow:Hide() end
     end
-    win:SetSize(max(1, #list) * (SIZE + GAP) - GAP, SIZE + 14)
+    win:SetSize(max(1, #list) * (SIZE + gap()) - gap(), SIZE + 14)
     win:Show()
 end
 
@@ -400,8 +439,43 @@ end
 -- The page
 --------------------------------------------------------------------------------
 Main.RegisterPage("reminder", function(outer)
-    local page, setHeight = W.ScrollBody(outer, 60)
+    local body, setBodyHeight = W.ScrollBody(outer, 60)
     local fills, itemRows = {}, {}
+
+    -- The preview: both sets of icons with examples, at the size and spacing chosen below.
+    local box = CreateFrame("Frame", nil, body)
+    box:SetPoint("TOPLEFT", PAD, -36)
+    box:SetPoint("TOPRIGHT", -PAD, -36)
+    W.Fill(box, "field", 1):SetAllPoints()
+    W.Border(box, "line")
+    local title = W.Text(body, -2, "text")
+    title:SetPoint("TOPLEFT", PAD, -16)
+    title:SetText("PREVIEW")
+    local row, buy = CreateFrame("Frame", nil, box), CreateFrame("Frame", nil, box)
+
+    -- everything else sits on its own frame, under the preview
+    local page = CreateFrame("Frame", nil, body)
+    local top = 0
+    local function showPreview()
+        local scale = db().reminderScale or 1
+        row:SetScale(scale)
+        buy:SetScale(scale)
+        local first, second = preview(row), ART.ConsumeList.Preview(buy)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 14, -14)
+        buy:ClearAllPoints()
+        buy:SetPoint("TOPLEFT", 14, -(14 + first + 12))
+        local height = (first + 12 + second) * scale + 28
+        box:SetHeight(height)
+        top = 36 + height
+        page:ClearAllPoints()
+        page:SetPoint("TOPLEFT", 0, -top)
+        page:SetPoint("TOPRIGHT", 0, -top)
+    end
+    local function setHeight(height)
+        page:SetHeight(height)
+        setBodyHeight(top + height)
+    end
 
     local function label(text, y, help)
         local fs = W.Text(page, 0, "text")
@@ -439,8 +513,20 @@ Main.RegisterPage("reminder", function(outer)
         function(v) ART:SetSetting("reminderScale", v) end)
     size:SetPoint("TOPLEFT", 500, -260)
     fills[#fills + 1] = function() size:Set(db().reminderScale or 1) end
+    local function slider(text, help, key, y, low, high, unit, default)
+        label(text, y, help)
+        local s = W.Slider(page, low, high, 1, 160, function(v) return math.floor(v + 0.5) .. unit end,
+            function(v) ART:SetSetting(key, math.floor(v + 0.5)) end)
+        s:SetPoint("TOPLEFT", 500, -(y + 2))
+        fills[#fills + 1] = function() s:Set(db()[key] or default) end
+    end
+    slider("Space between icons", nil, "reminderGap", 300, 0, 16, " px", 4)
+    option("Text under the icons", "Flask, Food, MH and so on, under the row.", "reminderLabels", 344)
+    option("Red glow", "A pulsing ring around one that is about to run out.", "reminderGlow", 388)
+    slider("To buy: icons on a line", nil, "buyPerRow", 432, 3, 12, "", 8)
+    option("To buy: what you have too", "Smaller, with a tick, under what is missing.", "buyShowFull", 476)
     local move = W.Button(page, "Move", nil, Reminder.ToggleMove, 26)
-    move:SetPoint("TOPLEFT", PAD, -292)
+    move:SetPoint("TOPLEFT", PAD, -522)
     move.tooltip = "Shows the row so you can drag it into place. Press again when done."
     fills[#fills + 1] = function() move:SetLabel(moving and "Done moving" or "Move") end
 
@@ -450,9 +536,10 @@ Main.RegisterPage("reminder", function(outer)
     empty:SetText("No consumables in your bags that the reminder knows.")
 
     local fill
-    local mine = ART.ConsumeList.Section(page, 338, function() fill() end)
+    local mine = ART.ConsumeList.Section(page, 568, function() fill() end)
 
     function fill()
+        showPreview()
         for _, f in ipairs(fills) do f() end
         local top = mine() -- your own list comes first, however long it is
         head:ClearAllPoints()

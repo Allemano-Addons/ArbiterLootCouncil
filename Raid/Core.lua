@@ -147,6 +147,11 @@ local DEFAULT_SETTINGS = {
     reminderInDungeon = true,
     reminderMinutes = 5,        -- warn with less than this left; what has more is not in the row
     reminderScale = 1,
+    reminderGap = 4,            -- space between the icons (both the row and "to buy")
+    reminderLabels = true,      -- the word under each icon of the row
+    reminderGlow = true,        -- the red glow of one that is about to run out
+    buyPerRow = 8,              -- "to buy": icons on a line
+    buyShowFull = true,         -- "to buy": also what you have enough of, smaller, under the others
     windowScales = {},          -- quality of life: [window] = size of one of the game's own windows
     windowHeights = {},         -- quality of life: [window] = height of the group finder or guild window
     lfgRoleFilter = false,      -- quality of life: Tank/Healer/DPS buttons in Looking For Group

@@ -8,6 +8,10 @@ local WIDTH, PAD = 480, 20
 local HEAD_H, FOOT_H, MAX_H = 92, 58, 520
 
 local NOTES = {
+    { version = "0.17.0-beta", items = {
+        { "Preview the reminder", "See the icons while you set them up: spacing, text, glow and the \"to buy\" lines." },
+        { "About", "A new page with commands and links. Click the logo." },
+    } },
     { version = "0.16.0-beta", items = {
         { "Warning time", "Choose when the consume reminder warns, 1-30 minutes. The row only shows what is missing or running out." },
         { "Modern look", "Arbiter Modern is now the default. Appearance changes it back." },

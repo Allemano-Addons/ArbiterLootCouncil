@@ -4,9 +4,9 @@ local _, ART = ...
 local Theme, W = ART.Theme, ART.Widgets
 local List = ART.ConsumeList
 
-local SIZE, GAP, PAD = 36, 4, 26
-local PER_ROW, ROW = 8, SIZE + 22 -- what to buy: icons on a line, and from one line to the next
-local SMALL, SMALL_GAP, SMALL_ROW = 28, 6, 10 -- what you have: smaller, under the others
+local SIZE, PAD = 36, 26
+local ROW = SIZE + 22 -- what to buy: from one line to the next
+local SMALL, SMALL_ROW = 28, 10 -- what you have: smaller, under the others
 local SMALL_LINE = SMALL + 20
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 
@@ -65,10 +65,10 @@ local function make()
     win:Hide()
 end
 
-local function button(i)
-    local b = buttons[i]
+local function button(pool, parent, i)
+    local b = pool[i]
     if b then return b end
-    b = CreateFrame("Button", nil, win)
+    b = CreateFrame("Button", nil, parent)
     b:SetSize(SIZE, SIZE)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
@@ -91,8 +91,83 @@ local function button(i)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    buttons[i] = b
+    pool[i] = b
     return b
+end
+
+-- Lays the icons of `rows` out on `parent`: what is missing first, then (smaller) what you have. Returns how wide
+-- and how tall that became. The preview on the page is drawn by this too.
+local function lay(parent, pool, rows, missing)
+    local gap, per = db().reminderGap or 4, db().buyPerRow or 8
+    local smallGap = gap + 2
+    local function lines(n, each) return math.floor((n + each - 1) / each) end
+    local done = db().buyShowFull == false and 0 or #rows - missing
+    local top = lines(missing, per) * ROW -- where the small ones begin
+    local used, small = 0, 0
+    for _, row in ipairs(rows) do
+        local full = row.state == "full"
+        if not (full and done == 0) then
+            used = used + 1
+            local b = button(pool, parent, used)
+            b.row = row
+            b.icon:SetTexture(iconOf(row.id))
+            b:ClearAllPoints()
+            if full then
+                b:SetSize(SMALL, SMALL)
+                b:SetPoint("TOPLEFT", (small % SMALL_ROW) * (SMALL + smallGap),
+                    -(top + math.floor(small / SMALL_ROW) * (SMALL + 20)))
+                small = small + 1
+            else
+                local at = used - small - 1
+                b:SetSize(SIZE, SIZE)
+                b:SetPoint("TOPLEFT", (at % per) * (SIZE + gap), -math.floor(at / per) * ROW)
+            end
+            if b.icon.SetDesaturated then b.icon:SetDesaturated(false) end
+            b.icon:SetAlpha(full and 0.85 or 1)
+            b.check:SetSize(14, 14)
+            b.check:SetShown(full)
+            if full then
+                b.edge:SetColor(0.25, 0.78, 0.45, 0.7)
+                b.count:SetTextColor(0.95, 0.96, 0.97)
+            elseif row.state == "few" then
+                b.edge:SetColor(0.95, 0.62, 0.18, 1)
+                b.count:SetTextColor(1, 0.72, 0.25)
+            else
+                b.edge:SetColor(0.95, 0.3, 0.25, 1)
+                b.count:SetTextColor(1, 0.4, 0.35)
+            end
+            b.count:SetText(full and tostring(row.have) or (row.have .. "/" .. row.want))
+            b:Show()
+        end
+    end
+    for i = used + 1, #pool do pool[i]:Hide() end
+    local wide = min(missing, per) * (SIZE + gap) - gap
+    local smallWide = min(done, SMALL_ROW) * (SMALL + smallGap) - smallGap
+    return max(SIZE, wide, smallWide), max(SIZE, top + lines(done, SMALL_ROW) * (SMALL + 20))
+end
+
+-- An example of the "to buy" icons on `parent`, with the settings as they are. Returns its height.
+local SAMPLE = {
+    { id = 13510, have = 0, want = 5, bank = 0, state = "none" },
+    { id = 13452, have = 0, want = 15, bank = 0, state = "none" },
+    { id = 9206, have = 12, want = 15, bank = 0, state = "few" },
+    { id = 13454, have = 0, want = 10, bank = 0, state = "none" },
+    { id = 12451, have = 18, want = 15, bank = 0, state = "full" },
+    { id = 12404, have = 16, want = 10, bank = 0, state = "full" },
+}
+function List.Preview(parent)
+    parent.icons = parent.icons or {}
+    if not parent.title then
+        parent.title = W.Text(parent, 1, "text")
+        parent.title:SetPoint("TOPLEFT", 0, 0)
+        parent.title:SetText("4 to buy")
+        parent.body = CreateFrame("Frame", nil, parent)
+        parent.body:SetPoint("TOPLEFT", 0, -20)
+        parent.body:SetSize(10, 10)
+    end
+    local width, height = lay(parent.body, parent.icons, SAMPLE, 4)
+    parent:SetSize(width, height + 20)
+    return height + 20
 end
 
 local function wanted()
@@ -130,44 +205,7 @@ local function update()
     win.handle:SetShown(moving)
     win.title:SetShown(not moving)
     win.title:SetText(missing .. " to buy")
-    local function lines(n, per) return math.floor((n + per - 1) / per) end
-    local done = #rows - missing
-    local top = lines(missing, PER_ROW) * ROW -- where the small ones begin
-    for i, row in ipairs(rows) do
-        local b = button(i)
-        b.row = row
-        b.icon:SetTexture(iconOf(row.id))
-        local full = row.state == "full"
-        b:ClearAllPoints()
-        if full then
-            local at = i - missing - 1
-            b:SetSize(SMALL, SMALL)
-            b:SetPoint("TOPLEFT", (at % SMALL_ROW) * (SMALL + SMALL_GAP), -(top + math.floor(at / SMALL_ROW) * SMALL_LINE))
-        else
-            b:SetSize(SIZE, SIZE)
-            b:SetPoint("TOPLEFT", ((i - 1) % PER_ROW) * (SIZE + GAP), -math.floor((i - 1) / PER_ROW) * ROW)
-        end
-        if b.icon.SetDesaturated then b.icon:SetDesaturated(false) end
-        b.icon:SetAlpha(full and 0.85 or 1)
-        b.check:SetSize(14, 14)
-        b.check:SetShown(full)
-        if full then
-            b.edge:SetColor(0.25, 0.78, 0.45, 0.7)
-            b.count:SetTextColor(0.95, 0.96, 0.97)
-        elseif row.state == "few" then
-            b.edge:SetColor(0.95, 0.62, 0.18, 1)
-            b.count:SetTextColor(1, 0.72, 0.25)
-        else
-            b.edge:SetColor(0.95, 0.3, 0.25, 1)
-            b.count:SetTextColor(1, 0.4, 0.35)
-        end
-        b.count:SetText(full and tostring(row.have) or (row.have .. "/" .. row.want))
-        b:Show()
-    end
-    for i = #rows + 1, #buttons do buttons[i]:Hide() end
-    local big = min(missing, PER_ROW) * (SIZE + GAP) - GAP
-    local small = min(done, SMALL_ROW) * (SMALL + SMALL_GAP) - SMALL_GAP
-    win:SetSize(max(SIZE, big, small), max(SIZE, top + lines(done, SMALL_ROW) * SMALL_LINE))
+    win:SetSize(lay(win, buttons, rows, missing))
     win:Show()
 end
 
@@ -330,7 +368,7 @@ local refreshPage
 function List.OnPage(fn) refreshPage = fn end
 
 ART:OnSettingChanged(function(key)
-    if key == "consumeList" or key == "buyWhen" or key == "consumeReminder" or key == "reminderScale" then
+    if key == "consumeList" or key == "consumeReminder" or (type(key) == "string" and (key:match("^reminder") or key:match("^buy"))) then
         update()
         if refreshPage then refreshPage() end
     end

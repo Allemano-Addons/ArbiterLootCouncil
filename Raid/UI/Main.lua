@@ -10,7 +10,7 @@ ART.Main = Main
 
 local WIDTH, HEIGHT = 1220, 700
 local MIN_W, MIN_H, MAX_W, MAX_H = 900, 560, 1800, 1200
-local SIDEBAR_W, HEADER_H, FOOTER_H, LOGO_H = 210, 72, 44, 52
+local SIDEBAR_W, HEADER_H, FOOTER_H, LOGO_H = 210, 72, 44, 72
 local ITEM_H, HEADING_H = 29, 28
 local TABS_H = 38
 
@@ -52,13 +52,14 @@ Main.NAV = {
         { id = "addonsettings", label = "General Settings", tabs = { { "appearance", "Appearance" }, { "toolbar", "Toolbar" },
             { "combatlog", "Combat log" }, { "advanced", "Advanced" } } },
         { id = "versions", label = "Versions", tabs = { { "lootversions", "Versions" } } },
+        { id = "about", label = "About", tabs = { { "about", "About" } } },
     } },
 }
 
 -- The small picture in front of each sidebar entry (Media\Nav, from the Allemano icon set).
 local NAV_ICONS = {
     home = "overview", gearplanner = "bank", lootcouncil = "loot", softreserve = "award", planning = "note", preparation = "alchemy",
-    groups = "council", encounter = "cooldown", consumes = "summary", mana = "first_aid", announce = "share", speed = "history", raidcd = "refresh", macros = "recipe", lootsettings = "reagents", addonsettings = "settings", versions = "update", windows = "resize",
+    groups = "council", encounter = "cooldown", consumes = "summary", mana = "first_aid", announce = "share", speed = "history", raidcd = "refresh", about = "about", macros = "recipe", lootsettings = "reagents", addonsettings = "settings", versions = "update", windows = "resize",
 }
 local NAV_ICON_PATH = "Interface\\AddOns\\Arbiter\\Media\\Nav\\"
 
@@ -368,13 +369,22 @@ local function buildSidebar()
     frame.sidebarBg:Hide() -- one surface with the rounded window (the line separates)
     W.Line(side, "right", "line")
 
-    -- Logo: the Arbiter mark and name.
-    local logo = CreateFrame("Frame", nil, side)
+    -- Logo: the Arbiter mark, name and version over a glow in the accent colour. A click opens About.
+    local logo = CreateFrame("Button", nil, side)
     logo:SetPoint("TOPLEFT")
     logo:SetPoint("TOPRIGHT")
     logo:SetHeight(LOGO_H)
+    local shine = logo:CreateTexture(nil, "BACKGROUND")
+    shine:SetPoint("TOPLEFT", 1, -1)
+    shine:SetPoint("BOTTOMRIGHT", -1, 1)
+    local hovered = false
+    local function paintShine()
+        local r, g, b = Theme:Accent()
+        fade(shine, r, g, b, hovered and 0.32 or 0.20)
+    end
+    W.OnAccent(paintShine)
     W.Line(logo, "bottom", "line")
-    -- A line in the accent color under the name, fading out.
+    -- A line in the accent color under the logo, fading out.
     local glow = logo:CreateTexture(nil, "ARTWORK")
     glow:SetPoint("BOTTOMLEFT", 1, 0)
     glow:SetPoint("BOTTOMRIGHT", -1, 0)
@@ -384,21 +394,35 @@ local function buildSidebar()
     local square = logo:CreateTexture(nil, "ARTWORK")
     local hasMark = square:SetTexture(ART.MARK) ~= false
     if hasMark then
-        square:SetSize(24, 24)
-        square:SetPoint("LEFT", 13, 0)
+        square:SetSize(42, 42)
+        square:SetPoint("LEFT", 14, 0)
     else
         square:SetSize(8, 8)
         square:SetPoint("LEFT", 18, 0)
         W.OnAccent(function(r, g, b) square:SetColorTexture(r, g, b, 1) end)
     end
-    local art = W.Text(logo, 4, "text")
-    art:SetPoint("LEFT", square, "RIGHT", 8, 0)
-    art:SetText(Theme.modern and "A R B I T E R" or "ARBITER")
-    local sub = W.Text(logo, -1, "textFaint")
-    sub:SetPoint("LEFT", art, "RIGHT", 8, 0)
-    sub:SetText("")
+    local art = W.Text(logo, 7, "text")
+    art:SetPoint("BOTTOMLEFT", square, "RIGHT", 10, -2)
+    art:SetText("ARBITER")
+    local sub = W.Text(logo, -1, "textDim")
+    sub:SetPoint("TOPLEFT", square, "RIGHT", 11, -6)
+    sub:SetText("v" .. tostring(ART.addonVersion or ART.version))
+    logo:SetScript("OnEnter", function(self)
+        hovered = true
+        paintShine()
+        W.ShowTooltip(self, "About Arbiter")
+    end)
+    logo:SetScript("OnLeave", function()
+        hovered = false
+        paintShine()
+        W.HideTooltip()
+    end)
+    logo:SetScript("OnClick", function()
+        W.HideTooltip()
+        Main.Show("about")
+    end)
 
-    -- Footer: version and guild, and who makes it.
+    -- Footer: the guild, and who makes it.
     local footer = CreateFrame("Frame", nil, side)
     footer:SetPoint("BOTTOMLEFT")
     footer:SetPoint("BOTTOMRIGHT")
@@ -615,7 +639,7 @@ local function refreshHeader()
     local selected = ART.Notes.Selected()
     header.note:SetDisabled(lead or (not selected and "No note yet: write one under Notes.") or nil)
     header.note.tooltip = selected and ("Sends \"%s\" (the note selected under Notes)"):format(selected.title) or nil
-    frame.footerText:SetText(("v%s%s"):format(tostring(ART.addonVersion or ART.version), ART.Compat.GuildName() and (" \194\183 " .. ART.Compat.GuildName()) or ""))
+    frame.footerText:SetText(ART.Compat.GuildName() or "No guild")
 end
 
 local function comingSoon(id, label)

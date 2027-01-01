@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0-beta
+Restart the game after updating: there are new files.
+- **Preview for the consume reminder.** The reminder page shows the row and the "to buy" icons with examples, and changes as you change the settings. Consumes → Reminder.
+- **More to set:** space between the icons, the text under them, the red glow, how many "to buy" icons go on a line, and whether what you already have is listed.
+- **About page** with the version, links to copy, commands and credits. Settings → About, or `/art about`.
+- A bigger logo in the menu. Click it for About.
+
 ## 0.16.0-beta
 - **Choose when the consume reminder warns.** Anything from 1 to 30 minutes left, 5 by default. Preparation → Consume reminder.
 - **The reminder row only shows what you lack or are about to run out of.** What has more time left is no longer shown greyed out, and the "Only the missing ones" switch is gone.
