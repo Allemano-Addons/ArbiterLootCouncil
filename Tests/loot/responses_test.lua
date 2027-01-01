@@ -306,10 +306,35 @@ return function(check, H)
 	Responses:Send("OFFSPEC")
 	local _, sentResponse = AceSerializer:Deserialize(H.sent[1].text)
 	check("our response goes to the loot master", H.sent[1].target == "Ashvane Moo" and sentResponse.t == "RESPONSE" and sentResponse.p.response == "OFFSPEC")
-	check("a non-loot-master does not build the list itself", #Candidates:GetList() == 1)
+	local _, copy = AceSerializer:Deserialize(H.sent[2] and H.sent[2].text or "")
+	check("and to the group, for the council", H.sent[2] and H.sent[2].target == nil and copy.t == "RESPONSE_COPY" and copy.p.n == sentResponse.p.n)
+	check("a council member sees their own answer at once", #Candidates:GetList() == 2 and Candidates:Get(ME).response == "OFFSPEC")
+
+	-- The loot master passes nothing on (lost): the players' own copies still reach the council.
+	local function copyFrom(name, response, n)
+		return Comm:Process(env("RESPONSE_COPY", "sidC", nil, { item = 1, response = response, gear = {}, n = n }), "PARTY", name)
+	end
+	check("an answer straight from the player is taken", copyFrom("Kaelis Moo", "MINOR", 100) == true and Candidates:Get("Kaelis Moo").response == "MINOR")
+	copyFrom("Kaelis Moo", "BIS", 101)
+	copyFrom("Kaelis Moo", "MINOR", 100)
+	check("an older one arriving late does not replace it", Candidates:Get("Kaelis Moo").response == "BIS")
+
+	-- Somebody's answer reaches neither way, but the count says it exists.
+	H.deferTimers, H.timers, H.sent = true, {}, {}
+	Comm:Process(env("CANDIDATE_UPDATE", "sidC", 20, { name = "Kaelis Moo", class = "WARRIOR", response = "BIS", gear = {}, item = 1, count = 5 }), "WHISPER", "Ashvane Moo")
+	check("nothing is said while answers may still be on their way", Candidates:GetMissing(1) == 0)
+	while #H.timers > 0 do table.remove(H.timers, 1)() end
+	check("then the missing ones are counted", Candidates:GetMissing(1) == 5 - #Candidates:GetList(), tostring(Candidates:GetMissing(1)))
+	local asked
+	for _, m in ipairs(H.sent) do
+		local _, e = AceSerializer:Deserialize(m.text)
+		if e and e.t == "COUNCIL_REQUEST" then asked = m end
+	end
+	check("and asked for", asked ~= nil and asked.target == "Ashvane Moo")
+	H.deferTimers = false
 
 	Comm:Process(env("SESSION_CANCEL", "sidC", 5, { reason = "done" }), "PARTY", "Ashvane Moo")
-	check("the list is cleared when the session ends", #Candidates:GetList() == 0)
+	check("the list is cleared when the session ends", #Candidates:GetList() == 0 and Candidates:GetMissing(1) == 0)
 
 	-- Not on the council: updates are ignored, the list stays empty.
 	local startB = { itemID = 200, itemString = "item:200", council = { "Ashvane Moo", "Veyra Moo" }, lm = "Ashvane Moo" }

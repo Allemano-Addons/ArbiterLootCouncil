@@ -14,6 +14,8 @@ ART.RaidCheck = RaidCheck
 
 local MAX_AURAS = 40
 
+local SAPPER = 10646 -- Goblin Sapper Charge
+
 RaidCheck.DEFAULTS = {
     { id = "ready", short = "Ready", name = "Ready check", kind = "ready", on = true },
     { id = "flask", short = "Flask", name = "Flask", on = true,
@@ -37,6 +39,7 @@ RaidCheck.DEFAULTS = {
     { id = "ss", short = "SS", name = "Soulstone", on = true, optional = true, match = "Soulstone Resurrection" },
     { id = "hs", short = "HS", name = "Healthstone", kind = "healthstone", on = true, optional = true },
     { id = "mana", short = "Mana", name = "Major Mana Potion", kind = "count", on = true, optional = true, match = "13444" },
+    { id = "sapper", short = "Sapper", name = "Goblin Sapper Charge", kind = "count", on = true, optional = true, match = "10646", lowBelow = 1 },
     { id = "chili", short = "Chili", name = "Dragonbreath Chili", on = true, optional = true, match = "Dragonbreath Chili" },
     { id = "arthas", short = "Arthas", name = "Gift of Arthas", on = true, optional = true, match = "Gift of Arthas, 11371" },
     { id = "dur", short = "Dur", name = "Durability", kind = "durability", on = true },
@@ -178,6 +181,20 @@ function RaidCheck.AddCounts(settings)
             tinsert(settings.categories, at, CopyTable(c))
             at = at + 1
         end
+    end
+end
+
+-- Goblin Sapper Charges are counted since 0.15.0: added once to saved lists, before Durability.
+function RaidCheck.AddSapper(settings)
+    if settings.addedSapper then return end
+    settings.addedSapper = true
+    local at = #settings.categories + 1
+    for i, c in ipairs(settings.categories) do
+        if c.id == "sapper" then return end
+        if c.id == "dur" then at = i end
+    end
+    for _, c in ipairs(RaidCheck.DEFAULTS) do
+        if c.id == "sapper" then tinsert(settings.categories, at, CopyTable(c)) end
     end
 end
 
@@ -409,7 +426,10 @@ function RaidCheck.Scan()
                         local n = have[tonumber(id)]
                         if n then known = true total = total + n end
                     end
-                    if total > 0 then cell = { state = total < 5 and "low" or "yes", text = tostring(total) }
+                    local older = not known and tostring(c.match or ""):find(tostring(SAPPER), 1, true)
+                        and key ~= ART.Compat.NameKey(ART.Compat.PlayerName())
+                    if total > 0 then cell = { state = total < (c.lowBelow or 5) and "low" or "yes", text = tostring(total) }
+                    elseif older then cell = { state = "unknown", text = "?" }
                     elseif known or countReports[key] or key == ART.Compat.NameKey(ART.Compat.PlayerName()) then
                         cell = { state = c.optional and "optional" or "no", text = "x" }
                     else cell = { state = "unknown", text = "?" } end
@@ -593,7 +613,7 @@ end
 -- The items every player reports a count of (the others are only known on your own side): the ones the built-in
 -- categories count, and those of any count category added later.
 local function countedItems(cats)
-    local ids, seen = {}, {}
+    local ids, seen = { SAPPER }, { [SAPPER] = true }
     for _, c in ipairs(cats or db().categories) do
         if c.kind == "count" then
             for id in tostring(c.match or ""):gmatch("%d+") do
@@ -662,7 +682,7 @@ local function sendReport(channel, target)
     -- "n:1" says the counts are included (an old version sends none); "i<item>:<number>" for what is in the bags
     local counted = {}
     for id, n in pairs(RaidCheck.OwnCounts()) do
-        if n and n > 0 then counted[#counted + 1] = ("i%d:%d"):format(id, n) end
+        if n and (n > 0 or id == SAPPER) then counted[#counted + 1] = ("i%d:%d"):format(id, n) end
     end
     sort(counted)
     auras = auras .. (auras == "" and "" or ",") .. "n:1" .. (#counted > 0 and "," or "") .. table.concat(counted, ",")

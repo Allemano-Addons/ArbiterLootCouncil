@@ -208,7 +208,18 @@ local function pickRoll(item)
 	return roll
 end
 
-local function onResponse(_, sender, _, p)
+local numbers = {} -- sid|item|name -> the number of the newest answer taken
+
+-- Whether this answer is news: not one already taken by the other way, nor an older one arriving late.
+local function isNews(sid, sender, p)
+	if not p.n then return true end
+	local key = sid .. "|" .. p.item .. "|" .. string.lower(sender)
+	if numbers[key] and p.n <= numbers[key] then return false end
+	numbers[key] = p.n
+	return true
+end
+
+local function onResponse(_, sender, sid, p)
 	local session = ALC.Sessions:GetSession()
 	if not session or not session.isLM then return end
 	if not ALC.Sessions:IsItemOpen(p.item) then return end -- already awarded
@@ -229,6 +240,7 @@ local function onResponse(_, sender, _, p)
 		return
 	end
 
+	if not isNews(sid, sender, p) then return end
 	local rank, rankIndex = ALC:GetGuildRank(unit)
 	local entry = { name = sender, class = class, response = p.response, gear = p.gear, note = p.note, bis = p.bis, bisRank = p.bisRank, rank = rank, rankIndex = rankIndex }
 	-- The roll is made once, when the player first answers the item; a new answer keeps it.
@@ -329,6 +341,24 @@ local function onUpdate(_, _, sid, p, seq)
 end
 
 --------------------------------------------------------------------------------
+-- An answer straight from the player
+--------------------------------------------------------------------------------
+local function onCopy(_, sender, sid, p)
+	local session = ALC.Sessions:GetSession()
+	if not session then return end
+	if session.isLM then return onResponse(nil, sender, sid, p) end -- in case the whisper never came
+	if not session.isCouncil or not ALC.Sessions:IsItemOpen(p.item) or session.paused then return end
+	if session.timeUp and GetTime() - session.endsAt > 3 then return end
+	local unit = ALC:FindUnitByName(sender)
+	local class = unit and select(2, UnitClass(unit))
+	if not class or not isNews(sid, sender, p) then return end
+	local rank, rankIndex = ALC:GetGuildRank(unit)
+	local known = lists[p.item] and lists[p.item][findIndex(lists[p.item], sender) or 0]
+	upsert(p.item, { name = sender, class = class, response = p.response, gear = p.gear, note = p.note, bis = p.bis,
+		bisRank = p.bisRank, rank = rank, rankIndex = rankIndex, roll = known and known.roll }) -- the roll is the loot master's
+end
+
+--------------------------------------------------------------------------------
 -- A council member who is behind
 --------------------------------------------------------------------------------
 -- The loot master sends the answers on to the council in packed messages, and one council member's client can
@@ -339,6 +369,7 @@ local ASK_EVERY = 30     -- at most one request (and one answer to the same play
 local expected, expectedSid = {}, nil -- item -> how many the loot master counted
 local lm, checking, askedAt = nil, false, nil
 local servedAt = {}
+local confirmed = {} -- item -> answers are still missing after the wait: shown in the voting window
 
 -- Loot master: how many have answered each item of the session.
 function Candidates:GetAnswerCounts()
@@ -348,9 +379,16 @@ function Candidates:GetAnswerCounts()
 	return counts
 end
 
+-- How many answers of an item this council member is known to lack.
+function Candidates:GetMissing(item)
+	item = item or 1
+	if not confirmed[item] or expectedSid ~= ALC.Sessions:GetActiveSid() then return 0 end
+	return math.max(0, (expected[item] or 0) - #(lists[item] or {}))
+end
+
 local function behind()
 	local items = {}
-	for item, n in ipairs(expected) do
+	for item, n in pairs(expected) do
 		if #(lists[item] or {}) < n and ALC.Sessions:IsItemOpen(item) then items[#items + 1] = item end
 	end
 	return items
@@ -361,20 +399,35 @@ local function check()
 	local session = ALC.Sessions:GetSession()
 	if not session or not session.isCouncil or session.isLM or session.sid ~= expectedSid then return end
 	local items = behind()
+	table.sort(items)
+	confirmed = {}
+	for _, item in ipairs(items) do confirmed[item] = true end
+	if #items > 0 then changed() end -- the voting window says so
 	if #items == 0 or (askedAt and GetTime() - askedAt < ASK_EVERY) then return end
 	askedAt = GetTime()
 	Debug:Warn("Candidates", "answers are missing for %d item(s): asking %s for them", #items, lm)
 	ALC.Comm:SendWhisper(lm, "COUNCIL_REQUEST", session.sid, { items = items })
 end
 
-local function onCounts(_, sender, sid, p)
+local function expect(sender, sid, counts)
 	local session = ALC.Sessions:GetSession()
-	if not p.counts or not session or not session.isCouncil or session.isLM then return end
-	expected, expectedSid, lm = p.counts, sid, sender
+	if not session or not session.isCouncil or session.isLM then return end
+	if sid ~= expectedSid then expected, confirmed, expectedSid = {}, {}, sid end
+	lm = sender
+	for item, n in pairs(counts) do expected[item] = math.max(expected[item] or 0, n) end
 	if not checking and #behind() > 0 then
 		checking = true
 		C_Timer.After(CHECK_AFTER, check)
 	end
+end
+
+local function onCounts(_, sender, sid, p)
+	if p.counts then expect(sender, sid, p.counts) end
+end
+
+-- A small group gets each change by itself, with the item's count.
+local function onCount(_, sender, sid, p)
+	if type(p.count) == "number" and p.item then expect(sender, sid, { [p.item] = p.count }) end
 end
 
 local function onRequest(_, sender, sid, p)
@@ -413,6 +466,8 @@ function Candidates:Init()
 	local register = ALC.Events.Register
 	register(self, "ALC_COMM_RESPONSE", onResponse)
 	register(self, "ALC_COMM_CANDIDATE_UPDATE", onUpdate)
+	register({}, "ALC_COMM_CANDIDATE_UPDATE", onCount) -- after onUpdate has taken the answer in
+	register(self, "ALC_COMM_RESPONSE_COPY", onCopy)
 	register(self, "ALC_COMM_COUNCIL_BATCH", onCounts)
 	register(self, "ALC_COMM_COUNCIL_REQUEST", onRequest)
 	register(self, "ALC_SESSION_SNAPSHOT_BUILD", onSnapshotBuild)

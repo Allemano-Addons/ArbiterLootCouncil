@@ -477,7 +477,7 @@ end
 -- Small messages the players wait for (answers, votes, awards) go in the fast lane of the
 -- throttle library, so they are not stuck behind the big ones (a session start, a snapshot).
 local ALERT_TYPES = {
-	RESPONSE = true, CANDIDATE_UPDATE = true, VOTE = true, VOTE_UPDATE = true,
+	RESPONSE = true, RESPONSE_COPY = true, CANDIDATE_UPDATE = true, VOTE = true, VOTE_UPDATE = true,
 	AWARD = true, AWARD_REVOKE = true, SESSION_PAUSE = true, SESSION_PING = true,
 }
 -- A message longer than one addon message is sent in parts, and the parts of two such messages to
@@ -698,6 +698,8 @@ end
 function Comm:CouncilUpdate(t, sid, key, p)
 	local targets = ALC.Council:GetReachableCouncil()
 	if not largeRaid() then
+		-- How many have answered the item, so that a council member who missed one notices.
+		if t == "CANDIDATE_UPDATE" and ALC.Candidates then p.count = ALC.Candidates:GetAnswerCounts()[p.item] end
 		return self:SendCouncil(targets, t, sid, p)
 	end
 	-- We see it at once.

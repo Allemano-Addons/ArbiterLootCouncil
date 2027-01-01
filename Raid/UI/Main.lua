@@ -28,7 +28,7 @@ Main.NAV = {
     } },
     { "Before the raid", {
         { id = "planning", label = "Planning", tabs = { { "notes", "Notes" }, { "visualnote", "Visual note" }, { "reminders", "Reminders" } } },
-        { id = "preparation", label = "Preparation", tabs = { { "raidcheck", "Raid check" }, { "invites", "Invites" }, { "roles", "Roles" },
+        { id = "preparation", label = "Preparation", tabs = { { "raidcheck", "Raid check" }, { "inspect", "Raid inspect" }, { "auracheck", "ForeverAuras" }, { "invites", "Invites" }, { "roles", "Roles" },
             { "buffs", "Buff assignments" }, { "summons", "Summons" } } },
         { id = "groups", label = "Groups", tabs = { { "groups", "Groups" } } },
         { id = "consumes", label = "Consumes", tabs = { { "consumes", "Consumes" }, { "reminder", "Reminder" } } },
@@ -90,8 +90,8 @@ local function paintNav(b)
         b.text:SetTextColor(Theme:Color("text"))
         b.icon:SetVertexColor(Theme:Color("text"))
     else
-        b.text:SetTextColor(Theme:Color("textDim"))
-        b.icon:SetVertexColor(Theme:Color("textDim"))
+        b.text:SetTextColor(Theme:Color("text"))
+        b.icon:SetVertexColor(Theme:Color("text"))
     end
     b.bg:SetShown((b.selected or b.hovered) and true or false)
 end
@@ -346,7 +346,7 @@ local function navRow(parent, y, icon, label)
     b.icon:SetSize(16, 16)
     b.icon:SetPoint("LEFT", 18, 0)
     b.icon:SetTexture(NAV_ICON_PATH .. icon)
-    b.text = W.Text(b, 0, "textDim")
+    b.text = W.Text(b, 0, "text")
     b.text:SetPoint("LEFT", 44, 0)
     b.text:SetText(label) -- normal case, so the uppercase headings stand out
     W.OnAccent(function(r, g, bl)

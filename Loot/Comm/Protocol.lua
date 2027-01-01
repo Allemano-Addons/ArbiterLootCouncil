@@ -277,6 +277,13 @@ specs.RESPONSE = {
 	end,
 }
 
+--- The same answer, from the player to the group: the council takes it from there, and the loot master too in
+--- case the whisper never came. Older versions do not know it and drop it.
+specs.RESPONSE_COPY = {
+	allowed = "group", channel = "GROUP", sid = "active", seq = false,
+	validate = function(p) return specs.RESPONSE.validate(p) end,
+}
+
 specs.CANDIDATE_UPDATE = {
 	allowed = "lm", channel = "WHISPER", sid = "active", seq = true,
 	validate = function(c) return checkCandidate(c) end,

@@ -102,6 +102,7 @@ local DEFAULT_SETTINGS = {
     debugComm = false,     -- print every addon message sent and received
     accent = "45C97E",       -- Arbiter green
     theme = "original",     -- "original" or "modern" (see Theme.lua)
+    palette = "default",    -- a color theme (Theme.PALETTES)
     useClassColor = false,
     font = "Friz Quadrata",
     textSize = "M",        -- S / M / L
@@ -272,6 +273,7 @@ local function initDB()
     ART.RaidCheck.AddShadowProtection(db.raidcheck)
     ART.RaidCheck.AddHealthstone(db.raidcheck)
     ART.RaidCheck.AddCounts(db.raidcheck)
+    ART.RaidCheck.AddSapper(db.raidcheck)
     ART.RaidCheck.AddBuffColumns(db.raidcheck)
     -- Since 0.9.6 the ready check window is for the leader and assistants: those who had it for
     -- everyone (the old default) are moved once (the raid check page can change it back).
@@ -318,8 +320,11 @@ ART:RegisterEvent("ADDON_LOADED", function(_, name)
     if name ~= addonName then return end
     initDB()
     -- Before any window is built: the colours and corners of the chosen theme.
-    ART.Theme:Apply(ART.db.settings.theme)
+    ART.Theme:Apply(ART.db.settings.theme, ART.db.settings.palette)
     if ALC and ALC.UI and ALC.UI.ApplyTheme then ALC.UI.ApplyTheme(ART.db.settings.theme) end
+    if ART.Theme.paletteAccent and ALC and ALC.UI and ALC.UI.ApplyPalette then
+        ALC.UI.ApplyPalette(ART.Theme.colors, ART.Theme.paletteAccent)
+    end
     if ALC and ALC.MinimapButton and ALC.MinimapButton.ApplyTheme then ALC.MinimapButton:ApplyTheme() end
     ART.version = "0.16.3" -- the raid tools version, compared with players who run Allemano Raid Tools
     -- Errors from an older version were fixed (or are no longer relevant): drop them.

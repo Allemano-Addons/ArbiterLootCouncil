@@ -38,6 +38,15 @@ function UI.ApplyTheme(name)
 	end
 end
 
+-- A color theme: the raid tools' colors and accent, copied in place over the look's own.
+function UI.ApplyPalette(colors, accent)
+	local from = { bg = "window", panel = "field", panelHover = "selected", border = "line" }
+	for key, name in pairs(from) do
+		for i = 1, 3 do UI.color[key][i] = colors[name][i] end
+	end
+	for i = 1, 3 do UI.color.accent[i] = tonumber(string.sub(accent, i * 2 - 1, i * 2), 16) / 255 end
+end
+
 -- Textures shipped with the addon (Media/). Paths take no file extension.
 UI.MEDIA = "Interface\\AddOns\\Arbiter\\Media\\Loot\\"
 UI.LOGO = UI.MEDIA .. "Logo\\alc_mark_64"

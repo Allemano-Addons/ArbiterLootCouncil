@@ -2649,9 +2649,29 @@ step("raid check: post missing, only missing, categories", function()
     assert(mana["Allemano Moo"] and mana["Allemano Moo"].text == "22", "our own 22")
     local migrated = { categories = { { id = "dur" } } }
     RaidCheck.AddCounts(migrated)
-    assert(#migrated.categories == 2 and migrated.categories[2].id == "dur" and migrated.categories[1].id == "mana", "counts before Durability")
+    assert(#migrated.categories == 3 and migrated.categories[3].id == "dur" and migrated.categories[1].id == "mana", "counts before Durability")
     RaidCheck.AddCounts(migrated)
-    assert(#migrated.categories == 2, "added once")
+    RaidCheck.AddSapper(migrated)
+    assert(#migrated.categories == 3, "added once")
+    local saved = { categories = { { id = "mana", kind = "count", match = "13444" }, { id = "dur" } } }
+    RaidCheck.AddSapper(saved)
+    assert(#saved.categories == 3 and saved.categories[2].id == "sapper", "sappers added to a saved list")
+    -- Goblin Sapper Charges: a report without them is from a version that does not count them
+    local function sapper(report)
+        sent = {}
+        ART.Comm.Send("RCA", report)
+        advance(2)
+        deliver("Kogosh Boll-ClassicBetaPvP2")
+        RaidCheck.Scan()
+        for _, row in ipairs(RaidCheck.Last().rows) do
+            if row.name == "Kogosh Boll" then return row.cells.sapper end
+        end
+    end
+    local o = sapper("12345:100,n:1,i13444:7"); assert(o.text == "?", "an older version: unknown, got " .. tostring(o.text) .. " " .. tostring(o.state))
+    local none = sapper("12345:100,n:1,i10646:0")
+    assert(none.text == "x" and none.state == "optional", "none: " .. none.text)
+    local two = sapper("12345:100,n:1,i10646:2")
+    assert(two.text == "2" and two.state == "yes", "two: " .. two.text)
     -- 0.9.11 had the chili counted in the bags: it becomes a buff, and Gift of Arthas is added
     local old = { categories = { { id = "chili", kind = "count", match = "12217" }, { id = "dur" } } }
     RaidCheck.AddBuffColumns(old)
@@ -3596,7 +3616,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 39, "not 39 pages: " .. count)
+    assert(count == 41, "not 41 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()
@@ -3675,7 +3695,7 @@ step("Arbiter Modern: every page opens", function()
             end
         end
     end
-    assert(count == 39, "not 39 pages: " .. count)
+    assert(count == 41, "not 41 pages: " .. count)
     local r, g, b = ART.Theme:Accent()
     assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
     ART.Main.Toggle("home")

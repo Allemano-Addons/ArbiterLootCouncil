@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.0-beta
+**Everybody should update.** Restart the game after updating: there are new files.
+- **Answers reach the council two ways.** A player's answer goes straight to the group as well as through the loot master. When a council member knows answers are missing, the voting window says so and fetches them. The player answering needs this version.
+- **Raid inspect.** Everybody's gear in one table, with missing enchants and empty slots. Players are read one at a time, only while the page is open and never in combat. Preparation → Raid inspect.
+- **ForeverAuras check.** Choose up to six of your auras and see who has them, and which version. The others need Arbiter to answer. Preparation → ForeverAuras.
+- **Color themes.** Fifteen colors for the whole window, on both looks. General Settings → Appearance.
+- **Goblin Sapper Charges** are counted in the ready check.
+- The menu text is white, easier to read.
+
 ## 0.14.0-beta
 **Everybody should update, the loot master and the council first of all.** Restart the game after updating: there is a new file.
 - **Council members who fall behind catch up.** In a large raid, a council member with fewer answers than the loot master gets the missing ones sent straight to them. Both need this version.

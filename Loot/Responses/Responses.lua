@@ -204,6 +204,8 @@ function Responses:SetDraftNote(item, text)
 	myNotes[item or 1] = note ~= "" and note or nil
 end
 
+local lastNumber
+
 -- Sends (or changes) our response to an item, with that item's note. Returns true, or
 -- false and a message.
 -- `auto` is true for the answer the addon gives by itself (auto-pass): it is marked in the window until the player answers.
@@ -220,8 +222,13 @@ function Responses:Send(id, item, auto)
 	local payload = { item = item, response = id, gear = ALC.Gear:GetEquipped(target.itemString) }
 	payload.note = myNotes[item]
 	payload.bis, payload.bisRank = ALC.Planner:Flag(target.itemID) -- the council sees whether it is on our BiS list
+	-- Numbers the answers, so that an older one arriving late does not replace a newer one.
+	lastNumber = math.max(time(), (lastNumber or 0) + 1)
+	payload.n = lastNumber
 	local sent = ALC.Comm:SendWhisper(session.lm, "RESPONSE", session.sid, payload)
 	if not sent then return false, L["Could not send your response. See /alc debug log."] end
+	-- A second way: to the group, where the council reads it without waiting for the loot master to pass it on.
+	if IsInGroup() then ALC.Comm:SendRaid("RESPONSE_COPY", session.sid, payload) end
 	Debug:Log("Responses", "item %d: sent %s to %s", item, id, session.lm)
 	setMine(item, id)
 	if not auto then autoPassed[item] = nil end

@@ -8,6 +8,13 @@ local WIDTH, PAD = 480, 20
 local HEAD_H, FOOT_H, MAX_H = 92, 58, 520
 
 local NOTES = {
+    { version = "0.15.0-beta", items = {
+        { "Answers two ways", "The council gets answers straight from the players too, and sees when some are missing." },
+        { "Raid inspect", "Everybody's gear in one table, with missing enchants. Under Preparation." },
+        { "ForeverAuras check", "Who has the same auras as you, and which version." },
+        { "Color themes", "Pick one under General Settings, Appearance." },
+        { "Sappers", "The ready check counts Goblin Sapper Charges." },
+    } },
     { version = "0.14.0-beta", items = {
         { "The council catches up", "A council member who has missed answers gets them from the loot master. Both need this version." },
         { "Add answer", "The loot master can answer for somebody who is still Waiting." },

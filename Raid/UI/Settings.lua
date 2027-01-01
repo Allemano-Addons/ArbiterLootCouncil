@@ -112,6 +112,40 @@ local function askReload(message)
     reloadBox:Show()
 end
 
+-- One tile of the color theme grid: the theme's accent as a bar, fading into its background.
+local TILE_W, TILE_H, TILE_GAP, TILE_COLS = 112, 28, 6, 5
+local function paletteTile(parent, palette, onClick)
+    local accent = palette.accent or (Theme.modern and Theme.MODERN_ACCENT or Theme.DEFAULT_ACCENT)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(TILE_W, TILE_H)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    b.bg:SetColorTexture(1, 1, 1, 1)
+    local r, g, bl = Theme.Mix("14171B", accent, 0.34)
+    local r2, g2, b2 = Theme.Mix("14171B", accent, 0.07)
+    if CreateColor and b.bg.SetGradient then
+        b.bg:SetGradient("HORIZONTAL", CreateColor(r, g, bl, 1), CreateColor(r2, g2, b2, 1))
+    else
+        b.bg:SetColorTexture(r2, g2, b2, 1)
+    end
+    local bar = b:CreateTexture(nil, "ARTWORK")
+    bar:SetPoint("TOPLEFT")
+    bar:SetPoint("BOTTOMLEFT")
+    bar:SetWidth(3)
+    bar:SetColorTexture(Theme.Hex(accent))
+    b.edge = W.Border(b, "line")
+    b.text = W.Text(b, -1, "text")
+    b.text:SetPoint("LEFT", 12, 0)
+    b.text:SetText(palette.label)
+    function b:SetSelected(on)
+        if on then b.edge:SetColor(Theme.Hex(accent)) else b.edge:SetColor(Theme:Color("line")) end
+    end
+    b:SetScript("OnEnter", function(self) self:SetAlpha(0.85) end)
+    b:SetScript("OnLeave", function(self) self:SetAlpha(1) end)
+    b:SetScript("OnClick", onClick)
+    return b
+end
+
 Main.RegisterPage("appearance", function(outer)
     local page, setHeight = W.ScrollBody(outer, ROW)
     local p = newPage(page, 350)
@@ -126,12 +160,37 @@ Main.RegisterPage("appearance", function(outer)
     themes.refresh = function() themes:Set(ART.db.settings.theme or "original") end
     p:Row("Look", "Modern: darker, gold, square corners and capitals.", themes, 6)
 
+    local grid = CreateFrame("Frame", nil, page)
+    local rowsOfTiles = math.ceil(#Theme.PALETTES / TILE_COLS)
+    grid:SetSize(TILE_COLS * (TILE_W + TILE_GAP) - TILE_GAP, rowsOfTiles * (TILE_H + TILE_GAP) - TILE_GAP)
+    grid.tiles = {}
+    for i, palette in ipairs(Theme.PALETTES) do
+        local tile = paletteTile(grid, palette, function()
+            if palette.value == (ART.db.settings.palette or "default") then return end
+            ART:SetSetting("palette", palette.value)
+            -- the theme brings its own accent
+            ART:SetSetting("accent", Theme.DEFAULT_ACCENT)
+            ART:SetSetting("useClassColor", false)
+            p:Refresh()
+            askReload("The colors change when the interface is reloaded.")
+        end)
+        tile:SetPoint("TOPLEFT", ((i - 1) % TILE_COLS) * (TILE_W + TILE_GAP), -math.floor((i - 1) / TILE_COLS) * (TILE_H + TILE_GAP))
+        tile.value = palette.value
+        grid.tiles[i] = tile
+    end
+    grid.refresh = function()
+        for _, tile in ipairs(grid.tiles) do tile:SetSelected(tile.value == (s.palette or "default")) end
+    end
+    grid:SetPoint("TOPLEFT", LABEL_X, -p.y)
+    p.y = p.y + grid:GetHeight() + 8
+    p.controls[#p.controls + 1] = grid
+
     p:Heading("Accent color")
     local swatches = CreateFrame("Frame", nil, page)
     swatches:SetSize(14 * 28, 22)
     swatches.list = {}
-    local function addSwatch(hex, tooltip)
-        local sw = W.Swatch(swatches, hex, function()
+    local function addSwatch(hex, tooltip, shown)
+        local sw = W.Swatch(swatches, shown or hex, function()
             ART:SetSetting("useClassColor", false)
             set("accent", hex)
             p:Refresh()
@@ -140,7 +199,7 @@ Main.RegisterPage("appearance", function(outer)
         sw:SetPoint("LEFT", #swatches.list * 28, 0)
         swatches.list[#swatches.list + 1] = sw
     end
-    addSwatch(Theme.DEFAULT_ACCENT, "Arbiter (default)")
+    addSwatch(Theme.DEFAULT_ACCENT, "The theme's own color", Theme.paletteAccent)
     for _, class in ipairs(Theme.CLASS_ORDER) do
         local hex = Theme.ClassHex(class)
         if hex then addSwatch(hex, LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class] or class) end

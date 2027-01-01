@@ -33,10 +33,46 @@ local MODERN = {
     text = "E8E6E0", textDim = "8E929B", textFaint = "666B74", good = "4CC07A", warn = "C9A85C", bad = "E0564F",
 }
 
-function Theme:Apply(name)
+-- Color themes on top of either look: each has an accent of its own and tints the window with it.
+-- "default" leaves the look's own colors. Like the look, applied when the saved settings are read.
+Theme.PALETTES = {
+    { value = "default", label = "Default" }, { value = "forge", label = "Forge", accent = "F2783A" },
+    { value = "crimson", label = "Crimson", accent = "E5484D" }, { value = "amber", label = "Amber", accent = "E8A93A" },
+    { value = "moss", label = "Moss", accent = "8FC93A" }, { value = "jade", label = "Jade", accent = "34C98A" },
+    { value = "lagoon", label = "Lagoon", accent = "22C7B8" }, { value = "glacier", label = "Glacier", accent = "6FD3F0" },
+    { value = "tide", label = "Tide", accent = "4F9BFF" }, { value = "indigo", label = "Indigo", accent = "7C83FF" },
+    { value = "violet", label = "Violet", accent = "A875F5" }, { value = "orchid", label = "Orchid", accent = "D26BE0" },
+    { value = "rose", label = "Rose", accent = "F0709A" }, { value = "copper", label = "Copper", accent = "C98A5E" },
+    { value = "graphite", label = "Graphite", accent = "AEB8C4" },
+}
+
+-- Near black per surface, and how much of the theme's accent goes into it.
+local TINT = {
+    window = { "0F1114", 0.06 }, sidebar = { "0B0D10", 0.05 }, field = { "15181C", 0.09 },
+    selected = { "1D2126", 0.16 }, line = { "272B32", 0.20 },
+}
+
+function Theme.Palette(id)
+    for _, p in ipairs(Theme.PALETTES) do
+        if p.value == id then return p end
+    end
+    return Theme.PALETTES[1]
+end
+
+function Theme.Mix(base, accent, k)
+    local r, g, b = hex(base)
+    local ar, ag, ab = hex(accent)
+    return r + (ar - r) * k, g + (ag - g) * k, b + (ab - b) * k
+end
+
+function Theme:Apply(name, paletteId)
     self.modern = name == "modern"
-    if not self.modern then return end
-    for key, value in pairs(MODERN) do self.colors[key] = { hex(value) } end
+    if self.modern then
+        for key, value in pairs(MODERN) do self.colors[key] = { hex(value) } end
+    end
+    self.paletteAccent = Theme.Palette(paletteId).accent
+    if not self.paletteAccent then return end
+    for key, tint in pairs(TINT) do self.colors[key] = { Theme.Mix(tint[1], self.paletteAccent, tint[2]) } end
 end
 
 Theme.size = {
@@ -78,8 +114,8 @@ function Theme:Accent()
         if r then return r, g, b end
     end
     local a = type(s.accent) == "string" and #s.accent == 6 and s.accent or self.DEFAULT_ACCENT
-    -- Modern is gold where Original is green; a colour picked by hand holds in both.
-    if self.modern and a == self.DEFAULT_ACCENT then a = self.MODERN_ACCENT end
+    -- The default means the theme's own color (Modern: gold); a colour picked by hand holds everywhere.
+    if a == self.DEFAULT_ACCENT then a = self.paletteAccent or (self.modern and self.MODERN_ACCENT) or a end
     return hex(a)
 end
 

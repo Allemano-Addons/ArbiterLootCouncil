@@ -1524,7 +1524,9 @@ local function renderCouncil(self, session)
 
 	local counts = ALC.Candidates:GetCounts(focus)
 	local total = counts.responded + counts.silent
-	frame.progress:SetText(string.format("%d/%d %s", counts.responded, total, L["responded"]))
+	local missing = ALC.Candidates:GetMissing(focus)
+	frame.progress:SetText(string.format("%d/%d %s", counts.responded, total, L["responded"])
+		.. (missing > 0 and ("  |cffe0564f" .. string.format(L["%d missing, fetching"], missing) .. "|r") or ""))
 	local finishLeft = ALC.Sessions:GetFinishLeft()
 	if session.finishing and not finishLeft then
 		frame.progress:SetText(L["All awarded"]) -- a session that is closed by the loot master has no countdown
