@@ -111,7 +111,8 @@ Debuffs.Settings = settings
 -- top, covers it: only a missing debuff glows. Returns the frame, sized to `parent`.
 function Debuffs.Glow(parent)
     local glow = CreateFrame("Frame", nil, parent)
-    glow:SetAllPoints()
+    glow:SetPoint("TOPLEFT", 1, -1)
+    glow:SetPoint("BOTTOMRIGHT", -1, 1)
     glow:SetFrameLevel(parent:GetFrameLevel()) -- under the aura container
     local function edge(thick, alpha)
         for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
@@ -189,7 +190,8 @@ local function makeCell(d)
         -- the game makes the button; it may only be set up here
         initializeFrame = function(button)
             button:SetFrameLevel(container:GetFrameLevel() + 1)
-            button:SetAllPoints(container)
+            button:SetPoint("TOPLEFT", container, "TOPLEFT", -1, 1)
+            button:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", 1, -1)
             button:EnableMouse(false)
             local icon = button:CreateTexture(nil, "ARTWORK")
             icon:SetAllPoints()

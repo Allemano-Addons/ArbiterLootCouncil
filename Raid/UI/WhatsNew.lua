@@ -8,6 +8,9 @@ local WIDTH, PAD = 480, 20
 local HEAD_H, FOOT_H, MAX_H = 92, 58, 520
 
 local NOTES = {
+    { version = "0.21.1-beta", items = {
+        { "Debuff tracker", "The red glow no longer peeks out around a debuff that is up." },
+    } },
     { version = "0.21.0-beta", items = {
         { "Debuff tracker", "The debuffs your raid should keep on the boss, grey while missing. Turn it on under Encounter, Debuffs." },
     } },

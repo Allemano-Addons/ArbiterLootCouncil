@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.1-beta
+- Debuff tracker: with Glow on missing, the red rim no longer peeks out around a debuff that is up.
+
 ## 0.21.0-beta
 Restart the game after updating: there are new files.
 - **Debuff tracker** (Encounter → Debuffs, or `/art debuffs`): a row of debuffs on your target, grey while missing and lit with the time left while up. Off until you turn it on.
