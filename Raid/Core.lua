@@ -161,6 +161,7 @@ local DEFAULT_SETTINGS = {
     windowPlaces = {},          -- and where each one was left
     vendorAll = false,          -- quality of life: all of a vendor's items in one list
     buyWhen = "resting",        -- your consume list's "to buy" icons: "resting", "always" or "off"
+    buyAtAH = true,             -- your consume list beside the auction house, a click searches
     reminderIgnore = {},        -- [item id] = true: not in the row
     manaWatch = false,          -- the healers' mana on screen (ManaWatch.lua)
     manaStyle = "bar",          -- "bar", "icon" or "text"

@@ -8,6 +8,10 @@ local WIDTH, PAD = 480, 20
 local HEAD_H, FOOT_H, MAX_H = 92, 58, 520
 
 local NOTES = {
+    { version = "0.22.0-beta", items = {
+        { "Consume list at the auction house", "Your list shows beside the auction house. Click one to search for it." },
+        { "Consume reminder", "One that has run out no longer keeps pulsing red." },
+    } },
     { version = "0.21.1-beta", items = {
         { "Debuff tracker", "The red glow no longer peeks out around a debuff that is up." },
     } },

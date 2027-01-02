@@ -65,6 +65,44 @@ local function make()
     win:Hide()
 end
 
+--------------------------------------------------------------------------------
+-- Searching the auction house for what is on the list
+--------------------------------------------------------------------------------
+local function auctionator()
+    local api = _G.Auctionator and _G.Auctionator.API and _G.Auctionator.API.v1
+    return api and api.MultiSearchExact and api or nil
+end
+
+-- Searches the open auction house for the items: one with the game's own search, one or more with Auctionator
+-- when you have it. False when there was nothing it could do.
+function List.SearchAH(ids)
+    if not Prices.IsOpen() then return false end
+    local names = {}
+    for _, id in ipairs(ids) do
+        local name = List.Name(id)
+        if name then names[#names + 1] = name end
+    end
+    if #names == 0 then return false end
+    local api = auctionator()
+    if api then
+        local ok, err = pcall(api.MultiSearchExact, "Arbiter", names)
+        if not ok then ART:RecordError("Auctionator search", err) end
+        return ok
+    end
+    local ah = _G.AuctionHouseFrame
+    local bar = ah and ah.SearchBar
+    if not (bar and bar.SearchBox and bar.StartSearch) then return false end
+    local buy = _G.AuctionHouseFrameDisplayMode and _G.AuctionHouseFrameDisplayMode.Buy
+    if buy and ah.SetDisplayMode then ah:SetDisplayMode(buy) end
+    bar.SearchBox:SetText(names[1])
+    bar:StartSearch()
+    return true
+end
+
+local function clickSearch(id)
+    if id and Prices.IsOpen() and not (IsShiftKeyDown and IsShiftKeyDown()) then List.SearchAH({ id }) end
+end
+
 local function button(pool, parent, i)
     local b = pool[i]
     if b then return b end
@@ -94,9 +132,11 @@ local function button(pool, parent, i)
             GameTooltip:AddLine("Auction house: " .. Prices.Money(unit) .. " each"
                 .. (rest and (", " .. Prices.Money(rest) .. " for the rest") or ""), 0.8, 0.8, 0.8)
         end
+        if Prices.IsOpen() then GameTooltip:AddLine("Click to search the auction house.", 0.5, 0.8, 1) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnClick", function(self) clickSearch(self.row and self.row.id) end)
     pool[i] = b
     return b
 end
@@ -215,6 +255,107 @@ local function update()
     win:Show()
 end
 
+--------------------------------------------------------------------------------
+-- Beside the auction house
+--------------------------------------------------------------------------------
+local panel
+local PANEL, LINE = 270, 24
+
+local function panelRow(i)
+    local r = panel.rows[i]
+    if r then return r end
+    r = CreateFrame("Button", nil, panel)
+    r:SetSize(PANEL - 12, LINE)
+    r:SetPoint("TOPLEFT", 6, -(34 + (i - 1) * LINE))
+    r.back = W.Fill(r, "selected", 1)
+    r.back:SetAllPoints()
+    r.back:Hide()
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(18, 18)
+    r.icon:SetPoint("LEFT", 4, 0)
+    r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.name = W.Text(r, -1, "text")
+    r.name:SetPoint("LEFT", 28, 0)
+    r.name:SetWidth(PANEL - 100)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
+    r.count = W.Text(r, -1, "text")
+    r.count:SetPoint("RIGHT", -4, 0)
+    r:SetScript("OnEnter", function(self)
+        self.back:Show()
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink("item:" .. self.id)
+        local unit = Prices.Unit(self.id)
+        if unit then GameTooltip:AddLine("Auction house: " .. Prices.Money(unit) .. " each", 0.8, 0.8, 0.8) end
+        GameTooltip:AddLine("Click to search the auction house.", 0.5, 0.8, 1)
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function(self)
+        self.back:Hide()
+        GameTooltip:Hide()
+    end)
+    r:SetScript("OnClick", function(self) List.SearchAH({ self.id }) end)
+    panel.rows[i] = r
+    return r
+end
+
+local function makePanel(ah)
+    panel = CreateFrame("Frame", "ArbiterConsumeAH", ah)
+    panel:SetPoint("BOTTOMLEFT", ah, "BOTTOMRIGHT", 4, 0)
+    panel:SetWidth(PANEL)
+    panel:EnableMouse(true)
+    local back = W.Fill(panel, "window", 0.97)
+    back:SetAllPoints()
+    W.Border(panel, "line")
+    local title = W.Text(panel, 0, "text")
+    title:SetPoint("TOPLEFT", 10, -10)
+    title:SetText("Consume list")
+    panel.rows = {}
+    panel.all = W.Button(panel, "Search missing", nil, function()
+        local ids = {}
+        for _, row in ipairs(List.ToBuy()) do ids[#ids + 1] = row.id end
+        List.SearchAH(ids)
+    end, 24)
+    panel.all.tooltip = "Searches everything you are missing at once, with Auctionator."
+end
+
+local function updatePanel()
+    local ah = _G.AuctionHouseFrame
+    local items = db().buyAtAH ~= false and Prices.IsOpen() and ah and List.Status() or {}
+    if #items == 0 then
+        if panel then panel:Hide() end
+        return
+    end
+    if not panel then makePanel(ah) end
+    local missing = 0
+    for i, item in ipairs(items) do
+        local r = panelRow(i)
+        r.id = item.id
+        r.icon:SetTexture(iconOf(item.id))
+        r.name:SetText(List.Name(item.id) or ("item " .. item.id))
+        r.count:SetText(item.have .. "/" .. item.want)
+        if item.state == "full" then
+            r.count:SetTextColor(0.25, 0.78, 0.45)
+        else
+            missing = missing + 1
+            if item.state == "few" then r.count:SetTextColor(1, 0.72, 0.25) else r.count:SetTextColor(1, 0.4, 0.35) end
+        end
+        r:Show()
+    end
+    for i = #items + 1, #panel.rows do panel.rows[i]:Hide() end
+    local height = 34 + #items * LINE + 6
+    if auctionator() and missing > 0 then
+        panel.all:ClearAllPoints()
+        panel.all:SetPoint("TOPLEFT", 10, -(height + 2))
+        panel.all:Show()
+        height = height + 34
+    else
+        panel.all:Hide()
+    end
+    panel:SetHeight(height)
+    panel:Show()
+end
+
 local pending
 local function soon()
     if pending or not ART.db then return end
@@ -222,6 +363,7 @@ local function soon()
     C_Timer.After(0.3, function()
         pending = false
         ART:Call("consume list", update)
+        ART:Call("consume list at the auction house", updatePanel)
     end)
 end
 
@@ -229,6 +371,11 @@ ART:RegisterEvent("BAG_UPDATE_DELAYED", soon)
 ART:RegisterEvent("PLAYER_UPDATE_RESTING", soon)
 ART:RegisterEvent("PLAYER_ENTERING_WORLD", soon)
 ART:RegisterEvent("PLAYER_REGEN_ENABLED", soon)
+ART:RegisterEvent("AUCTION_HOUSE_SHOW", soon)
+ART:RegisterEvent("AUCTION_HOUSE_CLOSED", soon)
+ART:RegisterEvent("GET_ITEM_INFO_RECEIVED", function()
+    if panel and panel:IsShown() then soon() end -- a name that was not known yet
+end)
 ART:RegisterEvent("PLAYER_REGEN_DISABLED", function()
     moving = false
     if win then win:Hide() end
@@ -324,6 +471,11 @@ function List.Section(page, top, again)
     local when = W.Choice(page, { { value = "resting", label = "In town or inn" }, { value = "always", label = "Always" },
         { value = "off", label = "Never" } }, function(v) ART:SetSetting("buyWhen", v) end)
     when:SetPoint("TOPLEFT", 200, -(top + 40))
+    local atText = W.Text(page, 0, "text")
+    atText:SetPoint("TOPLEFT", 390, -(top + 45))
+    atText:SetText("List beside the auction house")
+    local atAH = W.Toggle(page, function(v) ART:SetSetting("buyAtAH", v) end)
+    atAH:SetPoint("TOPLEFT", 640, -(top + 43))
 
     local box = W.EditBox(page, "Search a consumable, or an item ID", 26)
     box:SetPoint("TOPLEFT", PAD, -(top + 74))
@@ -436,6 +588,7 @@ function List.Section(page, top, again)
         r.icon:SetSize(18, 18)
         r.each, r.cost = W.Text(page, -1, "textDim"), W.Text(page, -1, "text")
         r.hover = List.Hover(page, 320)
+        r.hover:SetScript("OnClick", function(self) clickSearch(self.id) end)
         r.stripe, r.rule = fill("field", 0.4), rule("h")
         r.less = W.Button(page, "-", nil, function() List.SetWant(r.id, r.count - (IsShiftKeyDown() and 5 or 1)) end, 20)
         r.more = W.Button(page, "+", nil, function() List.SetWant(r.id, r.count + (IsShiftKeyDown() and 5 or 1)) end, 20)
@@ -462,6 +615,7 @@ function List.Section(page, top, again)
 
     return function()
         when:Set(db().buyWhen)
+        atAH:Set(db().buyAtAH ~= false)
         local y = top + 106
         local found = List.Search(box:GetText())
         for i, hit in ipairs(found) do
@@ -540,11 +694,15 @@ end
 
 local refreshPage
 function List.OnPage(fn) refreshPage = fn end
-Prices.OnChange(function() if refreshPage then refreshPage() end end)
+Prices.OnChange(function()
+    soon()
+    if refreshPage then refreshPage() end
+end)
 
 ART:OnSettingChanged(function(key)
     if key == "consumeList" or key == "consumeReminder" or (type(key) == "string" and (key:match("^reminder") or key:match("^buy"))) then
         update()
+        updatePanel()
         if refreshPage then refreshPage() end
     end
 end)

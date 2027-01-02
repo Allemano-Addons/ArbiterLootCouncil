@@ -1311,6 +1311,10 @@ step("consume reminder: missing from the bags, at a ready check, never in combat
     GetWeaponEnchantInfo = function() return false end
     ART:SetSetting("reminderScale", 1)
     assert(_G.ArbiterConsumeReminder:IsShown(), "ran out: still there")
+    for i = 1, 4 do
+        local b = _G["ArbiterConsume" .. i]
+        assert(not (b and b:IsShown() and b.glow:IsShown()), "ran out: no glow")
+    end
     GetWeaponEnchantInfo = function() return true, 1200000, 0, 1 end
     ART:SetSetting("reminderScale", 1)
     assert(not _G.ArbiterConsumeReminder:IsShown(), "used again")
@@ -1462,6 +1466,30 @@ step("consume list: what you carry too few of is shown to buy", function()
         ART.ConsumeReminder.Shows = shows
         L.Remove(second)
         GetItemCount = function(_, bank) return bank and have + 3 or have end
+    end
+    -- beside the auction house, where a click searches for it
+    do
+        local searched
+        local bar = { SearchBox = { SetText = function(_, t) searched = t end }, StartSearch = function() end }
+        _G.AuctionHouseFrame = CreateFrame("Frame")
+        _G.AuctionHouseFrame.SearchBar = bar
+        assert(not L.SearchAH({ elixir }), "not with the auction house closed")
+        fire("AUCTION_HOUSE_SHOW")
+        advance(1)
+        assert(_G.ArbiterConsumeAH:IsShown(), "panel at the auction house")
+        assert(L.SearchAH({ elixir }) and searched == "Elixir of Testing", "the game's search: " .. tostring(searched))
+        local names
+        _G.Auctionator = { API = { v1 = { MultiSearchExact = function(_, list) names = list end } } }
+        assert(L.SearchAH({ elixir }) and names[1] == "Elixir of Testing", "Auctionator's search")
+        _G.Auctionator = nil
+        ART:SetSetting("buyAtAH", false)
+        assert(not _G.ArbiterConsumeAH:IsShown(), "switched off")
+        ART:SetSetting("buyAtAH", true)
+        advance(1)
+        fire("AUCTION_HOUSE_CLOSED")
+        advance(1)
+        assert(not _G.ArbiterConsumeAH:IsShown(), "closed")
+        _G.AuctionHouseFrame = nil
     end
     fire("PLAYER_REGEN_DISABLED")
     assert(not _G.ArbiterConsumeBuy:IsShown(), "away in combat")

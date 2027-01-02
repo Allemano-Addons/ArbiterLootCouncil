@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0-beta
+- **Your consume list at the auction house:** it shows beside the window with how many you have of each. Click one to search for it. With Auctionator, **Search missing** looks up everything you lack at once.
+- The "to buy" icons and the rows on the Consume reminder page search too while the auction house is open. Switch the side list off with "List beside the auction house".
+- Consume reminder: one that has run out no longer keeps pulsing red. Only those about to run out glow.
+
 ## 0.21.1-beta
 - Debuff tracker: with Glow on missing, the red rim no longer peeks out around a debuff that is up.
 

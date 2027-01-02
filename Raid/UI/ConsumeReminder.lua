@@ -13,7 +13,7 @@ local win, buttons = nil, {}
 local foods, foodOpen = {}, false -- the list of food that opens from the food icon
 local moving = false
 local readyUntil = 0
-local ranOut = {} -- [item and hand] = until when one that just ran out keeps glowing
+local ranOut = {} -- [item and hand] = until when one that just ran out stays in the row
 local nextLook -- the timer for the next time something runs low or out
 local pageFill
 
@@ -157,7 +157,7 @@ local function dress(b, row)
     local greyed = row.active and not row.soon -- only in the list of food: the row has none of these
     if b.icon.SetDesaturated then b.icon:SetDesaturated(greyed) end
     b.icon:SetAlpha(greyed and 0.55 or 1)
-    b.glow:SetShown(row.soon == true and db().reminderGlow ~= false)
+    b.glow:SetShown(row.soon == true and not row.out and db().reminderGlow ~= false)
     if greyed or row.kind == "use" then b.edge:SetColor(Theme:Color("line")) else b.edge:SetColor(0.95, 0.35, 0.3, 1) end
     b.count:SetText((row.count > 1 or row.kind == "use") and tostring(row.count) or "")
     b.time:SetText(row.active and row.left and (math.ceil(row.left / 60) .. "m") or "")
@@ -253,8 +253,8 @@ local function rows()
             ranOut[key] = row.soon and now + row.left + Reminder.Soon() or nil
             if row.left then look(row.soon and math.min(30, row.left + 0.5) or row.left - Reminder.Soon() + 0.5) end
         elseif ranOut[key] and now < ranOut[key] then
-            -- it ran out while it was warned about: go on until it is used again
-            row.soon = true
+            -- it ran out while it was warned about: it stays in the row until used again, without the glow
+            row.soon, row.out = true, true
             look(ranOut[key] - now + 0.5)
         end
         if not row.ignored then
