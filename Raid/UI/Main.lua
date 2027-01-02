@@ -40,7 +40,7 @@ Main.NAV = {
         { id = "raidcd", label = "Raid Cooldowns", tabs = { { "cooldowns", "Cooldowns" } } },
         { id = "mana", label = "Mana Watch", tabs = { { "manawatch", "Mana Watch" } } },
         { id = "announce", label = "Raid Announcements", tabs = { { "announce", "Calls" } } },
-        { id = "speed", label = "Speed Timers", tabs = { { "speedtimer", "Speed timer" } } },
+        { id = "speed", label = "Speed Timers", tabs = { { "speedtimer", "Speed timer" }, { "ttk", "Time to kill" } } },
     } },
     { "Quality of life", {
         { id = "windows", label = "Game Windows", tabs = { { "qolwindows", "Game windows" } } },

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0-beta
+Restart the game after updating: there are new files.
+- **Time to kill.** A small timer in combat with how long your target has left. Off until you turn it on under Speed Timers → Time to kill, or look at it with `/art ttk test`.
+- The game hides health from addons in combat, so the time is based on the average damage on that target. A target you take up late in a fight is marked `~`.
+- **Transparent background** if you only want the numbers. Drag to move it, or use Move Windows.
+
 ## 0.19.0-beta
 Restart the game after updating: there are new files.
 - **Auction house prices for your consume list.** With the auction house open, press Scan prices (or `/art prices`). Only the items on your list are searched.

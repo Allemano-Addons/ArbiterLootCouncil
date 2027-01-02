@@ -3631,7 +3631,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 43, "not 43 pages: " .. count)
+    assert(count == 44, "not 44 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()
@@ -3710,7 +3710,7 @@ step("Arbiter Modern: every page opens", function()
             end
         end
     end
-    assert(count == 43, "not 43 pages: " .. count)
+    assert(count == 44, "not 44 pages: " .. count)
     local r, g, b = ART.Theme:Accent()
     assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
     ART.Main.Toggle("home")
