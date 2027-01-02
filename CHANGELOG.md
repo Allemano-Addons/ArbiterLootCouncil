@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0-beta
+Restart the game after updating: there are new files.
+- **Auction house prices for your consume list.** With the auction house open, press Scan prices (or `/art prices`). Only the items on your list are searched.
+- **Cost of what you are missing**, counted from the cheapest auction up, with totals under the list and the time of the scan.
+- **The list is a table** with Item, Amount, Each and To buy.
+- The "to buy" icons show the price in their tooltip. With Auctionator, its price is shown (marked `~`) until you have scanned.
+
 ## 0.18.0-beta
 Restart the game after updating: there are new files.
 - **Potions, runes, healthstones and explosives in the consume reminder.** They are shown with how many you carry, and can be searched for in your consume list.

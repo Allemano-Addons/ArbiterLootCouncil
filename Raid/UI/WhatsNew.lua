@@ -8,6 +8,9 @@ local WIDTH, PAD = 480, 20
 local HEAD_H, FOOT_H, MAX_H = 92, 58, 520
 
 local NOTES = {
+    { version = "0.19.0-beta", items = {
+        { "Auction house prices", "Open the auction house and press Scan prices: your consume list shows what each costs and what is left to buy." },
+    } },
     { version = "0.18.0-beta", items = {
         { "Potions and explosives", "The consume reminder knows potions, runes, healthstones, sappers and grenades." },
         { "Icons in the ready check", "Buff icons instead of words. Hover one for its name." },

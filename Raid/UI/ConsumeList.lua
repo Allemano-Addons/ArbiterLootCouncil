@@ -2,7 +2,7 @@
 local _, ART = ...
 
 local Theme, W = ART.Theme, ART.Widgets
-local List = ART.ConsumeList
+local List, Prices = ART.ConsumeList, ART.Prices
 
 local SIZE, PAD = 36, 26
 local ROW = SIZE + 22 -- what to buy: from one line to the next
@@ -88,6 +88,12 @@ local function button(pool, parent, i)
         GameTooltip:SetHyperlink("item:" .. row.id)
         GameTooltip:AddLine(("You carry %d of %d."):format(row.have, row.want), 0.9, 0.6, 0.4)
         if row.bank > 0 then GameTooltip:AddLine(("%d more in your bank."):format(row.bank), 0.6, 0.8, 0.6) end
+        local unit = Prices.Unit(row.id)
+        if unit then
+            local rest = row.have < row.want and Prices.Cost(row.id, row.want - row.have)
+            GameTooltip:AddLine("Auction house: " .. Prices.Money(unit) .. " each"
+                .. (rest and (", " .. Prices.Money(rest) .. " for the rest") or ""), 0.8, 0.8, 0.8)
+        end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -257,6 +263,50 @@ end
 --------------------------------------------------------------------------------
 -- On the page
 --------------------------------------------------------------------------------
+local function ago(t)
+    local s = max(0, time() - t)
+    if s < 90 then return "just now" end
+    if s < 5400 then return math.floor(s / 60 + 0.5) .. " min ago" end
+    if s < 172800 then return math.floor(s / 3600 + 0.5) .. " h ago" end
+    return math.floor(s / 86400 + 0.5) .. " days ago"
+end
+
+-- The two price cells of a row: one's price, and what the missing ones cost.
+local function priceTexts(id, need)
+    local unit, own = Prices.Unit(id)
+    if not unit then
+        local entry = Prices.Get(id)
+        return entry and "none for sale" or "-", need > 0 and "-" or ""
+    end
+    local each = (own and "" or "~") .. Prices.Money(unit)
+    if need <= 0 then return each, "" end
+    local sum, got = Prices.Cost(id, need)
+    local text = (own and "" or "~") .. Prices.Money(sum)
+    if got < need then text = text .. " (" .. got .. " of " .. need .. ")" end
+    return each, text
+end
+
+-- The sums under the list: what is missing, the whole list, and how old the prices are.
+local function totals(items, have)
+    local rest, all, unknown, oldest = 0, 0, 0, nil
+    for _, item in ipairs(items) do
+        local whole = Prices.Cost(item.id, item.want)
+        if whole then
+            all = all + whole
+            rest = rest + (Prices.Cost(item.id, item.want - (have[item.id] or 0)) or 0)
+            local entry = Prices.Get(item.id)
+            if entry and (not oldest or entry.t < oldest) then oldest = entry.t end
+        else
+            unknown = unknown + 1
+        end
+    end
+    if unknown == #items then return "" end
+    local text = "To buy now: " .. Prices.Money(rest) .. "   \194\183   Whole list: " .. Prices.Money(all)
+    if unknown > 0 then text = text .. "   \194\183   " .. unknown .. " without a price" end
+    if oldest then text = text .. "   \194\183   scanned " .. ago(oldest) end
+    return text
+end
+
 -- Builds the list editor on `page` from `top` down. Returns a function that fills it and says where it ends.
 function List.Section(page, top, again)
     local rows, results = {}, {}
@@ -309,12 +359,84 @@ function List.Section(page, top, again)
         if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", linked) end
     end
 
+    local scan = W.Button(page, "Scan prices", nil, Prices.ScanList, 26)
+    scan:SetPoint("TOPLEFT", 360, -(top + 74))
+    scan.tooltip = { "Searches the auction house for the items on your list (/art prices).",
+        "Open the auction house first." }
+    local status = W.Text(page, -2, "textFaint")
+    status:SetPoint("LEFT", scan, "RIGHT", 10, 0)
+    -- the list as a table: a head row, striped rows with rules between the columns, and the sums at the foot
+    local LEFT, RIGHT, COL_AMOUNT, COL_EACH, COL_COST = PAD - 8, 730, 350, 534, 626
+    local function fill(color, alpha, layer)
+        return W.Fill(page, color, alpha, layer or "BACKGROUND")
+    end
+    local function rule(axis)
+        local t = fill("line", 1, "BORDER")
+        W.PixelSize(t, page, axis)
+        return t
+    end
+    local function place(t, x, y, w, h)
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", x, -y)
+        if w then t:SetWidth(w) end
+        if h then t:SetHeight(h) end
+        t:Show()
+    end
+    local headBack, footBack = fill("field", 1), fill("field", 0.6)
+    local edges = { top = rule("h"), under = rule("h"), foot = rule("h"), bottom = rule("h"),
+        left = rule("v"), right = rule("v"), amount = rule("v"), each = rule("v"), cost = rule("v") }
+    local heads = {}
+    for i, text in ipairs({ "ITEM", "AMOUNT", "EACH", "TO BUY" }) do
+        heads[i] = W.Text(page, -2, "textFaint")
+        heads[i]:SetText(text)
+    end
+    local sum = W.Text(page, -1, "text")
+
+    -- `line` is the text under the rows, "" for none. Returns where the table ends.
+    local function frameTable(top0, rowsEnd, line, shown)
+        if not shown then
+            headBack:Hide()
+            footBack:Hide()
+            for _, t in pairs(edges) do t:Hide() end
+            for _, h in ipairs(heads) do h:Hide() end
+            sum:SetText("")
+            return top0
+        end
+        local width, bottom = RIGHT - LEFT, rowsEnd
+        place(headBack, LEFT, top0, width, 22)
+        if line ~= "" then
+            place(footBack, LEFT, rowsEnd, width, 28)
+            place(edges.foot, LEFT, rowsEnd, width)
+            bottom = rowsEnd + 28
+        else
+            footBack:Hide()
+            edges.foot:Hide()
+        end
+        sum:ClearAllPoints()
+        sum:SetPoint("TOPLEFT", PAD, -(rowsEnd + 8))
+        sum:SetText(line)
+        place(edges.top, LEFT, top0, width)
+        place(edges.under, LEFT, top0 + 22, width)
+        place(edges.bottom, LEFT, bottom, width)
+        place(edges.left, LEFT, top0, nil, bottom - top0)
+        place(edges.right, RIGHT, top0, nil, bottom - top0)
+        place(edges.amount, COL_AMOUNT, top0, nil, rowsEnd - top0)
+        place(edges.each, COL_EACH, top0, nil, rowsEnd - top0)
+        place(edges.cost, COL_COST, top0, nil, rowsEnd - top0)
+        for i, x in ipairs({ PAD, COL_AMOUNT + 10, COL_EACH + 10, COL_COST + 10 }) do
+            place(heads[i], x, top0 + 5)
+        end
+        return bottom
+    end
+
     local function itemRow(i)
         local r = rows[i]
         if r then return r end
         r = { icon = page:CreateTexture(nil, "ARTWORK"), name = W.Text(page, -1, "text"), want = W.Text(page, -1, "text") }
         r.icon:SetSize(18, 18)
+        r.each, r.cost = W.Text(page, -1, "textDim"), W.Text(page, -1, "text")
         r.hover = List.Hover(page, 320)
+        r.stripe, r.rule = fill("field", 0.4), rule("h")
         r.less = W.Button(page, "-", nil, function() List.SetWant(r.id, r.count - (IsShiftKeyDown() and 5 or 1)) end, 20)
         r.more = W.Button(page, "+", nil, function() List.SetWant(r.id, r.count + (IsShiftKeyDown() and 5 or 1)) end, 20)
         r.remove = W.Button(page, "Remove", nil, function() List.Remove(r.id) end, 20)
@@ -355,6 +477,18 @@ function List.Section(page, top, again)
         for i = #found + 1, #results do results[i]:Hide() end
 
         local items = List.Items()
+        local have = {}
+        for _, row in ipairs(List.Status()) do have[row.id] = row.have end
+        scan:SetDisabled((not Prices.IsOpen() and "Open the auction house first.")
+            or (Prices.IsScanning() and "Scanning...") or nil)
+        if Prices.IsScanning() then
+            local done, of = Prices.Progress()
+            status:SetText(("Scanning %d of %d"):format(done + 1, of))
+        else
+            status:SetText(Prices.IsOpen() and "" or "Open the auction house to scan.")
+        end
+        local tableTop = y + 2
+        if #items > 0 then y = tableTop + 22 + 3 end
         for i, item in ipairs(items) do
             local r = itemRow(i)
             r.id, r.count = item.id, item.want
@@ -377,19 +511,36 @@ function List.Section(page, top, again)
             r.more:SetPoint("TOPLEFT", 420, -y)
             r.remove:ClearAllPoints()
             r.remove:SetPoint("TOPLEFT", 468, -y)
-            for _, part in ipairs({ r.icon, r.name, r.want, r.less, r.more, r.remove }) do part:Show() end
+            local each, cost = priceTexts(item.id, item.want - (have[item.id] or 0))
+            r.each:ClearAllPoints()
+            r.each:SetPoint("TOPRIGHT", page, "TOPLEFT", COL_COST - 10, -(y + 3))
+            r.each:SetText(each)
+            r.cost:ClearAllPoints()
+            r.cost:SetPoint("TOPRIGHT", page, "TOPLEFT", RIGHT - 10, -(y + 3))
+            r.cost:SetText(cost)
+            if i % 2 == 0 then
+                place(r.stripe, LEFT, y - 3, RIGHT - LEFT, 24)
+            else
+                r.stripe:Hide()
+            end
+            if i > 1 then place(r.rule, LEFT, y - 3, RIGHT - LEFT) else r.rule:Hide() end
+            for _, part in ipairs({ r.icon, r.name, r.want, r.less, r.more, r.remove, r.each, r.cost }) do part:Show() end
             y = y + 24
         end
         for i = #items + 1, #rows do
             local r = rows[i]
-            for _, part in ipairs({ r.icon, r.name, r.want, r.less, r.more, r.remove, r.hover }) do part:Hide() end
+            for _, part in ipairs({ r.icon, r.name, r.want, r.less, r.more, r.remove, r.hover, r.each, r.cost, r.stripe, r.rule }) do part:Hide() end
         end
+        local line = #items > 0 and totals(items, have) or ""
+        -- the rows are 24 high and start 3 above their icon
+        y = frameTable(tableTop, y - 3, line, #items > 0)
         return y + 16
     end
 end
 
 local refreshPage
 function List.OnPage(fn) refreshPage = fn end
+Prices.OnChange(function() if refreshPage then refreshPage() end end)
 
 ART:OnSettingChanged(function(key)
     if key == "consumeList" or key == "consumeReminder" or (type(key) == "string" and (key:match("^reminder") or key:match("^buy"))) then
