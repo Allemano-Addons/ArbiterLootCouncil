@@ -89,8 +89,11 @@ Main.RegisterPage("raidcheck", function(page)
         local h = CreateFrame("Button", nil, header)
         h.label = label(h, "", -2, "textDim")
         h.label:SetPoint("TOP", 0, -4)
+        h.icon = h:CreateTexture(nil, "ARTWORK")
+        h.icon:SetSize(18, 18)
+        h.icon:SetPoint("TOP", 0, -1)
         h.count = label(h, "", -2, "text")
-        h.count:SetPoint("TOP", h.label, "BOTTOM", 0, -3)
+        h.count:SetPoint("TOP", 0, -22)
         h:SetScript("OnEnter", function(self) if self.tip then W.ShowTooltip(self, self.tip) end end)
         h:SetScript("OnLeave", function() W.HideTooltip() end)
         headCells[i] = h
@@ -124,7 +127,7 @@ Main.RegisterPage("raidcheck", function(page)
     W.OnAccent(function(r, g, b) optionsTitle:SetTextColor(r, g, b) end)
     local popupLabel = label(options, "Show it for", -1, "textDim")
     popupLabel:SetPoint("LEFT", options, "TOPLEFT", 0, -52)
-    local popupSeg = W.Segment(options, { { value = "all", label = "Everyone" }, { value = "lead", label = "Leader/assist" },
+    local popupSeg = W.Choice(options, { { value = "all", label = "Everyone" }, { value = "lead", label = "Leader/assist" },
         { value = "off", label = "Off" } }, function(v) db.popup = v end)
     popupSeg:SetPoint("LEFT", options, "TOPLEFT", CONTROL_X, -52)
     local closeLabel = label(options, "Close it after", -1, "textDim")
@@ -150,17 +153,23 @@ Main.RegisterPage("raidcheck", function(page)
         nameHead.label:SetPoint("TOPLEFT", 6, -4)
         nameHead.label:SetText("PLAYER")
         nameHead.count:SetText("")
+        nameHead.icon:Hide()
         for i, c in ipairs(cats) do
             local h = headCell(i)
             h:ClearAllPoints()
             h:SetPoint("TOPLEFT", NAME_W + (i - 1) * colW, 0)
             h:SetSize(colW, HEAD_H)
-            h.label:SetText(strupper(c.short or c.id))
+            local icon = RaidCheck.ColumnIcon(c)
+            h.label:SetText(icon and "" or strupper(c.short or c.id))
+            if icon then
+                h.icon:SetTexture(icon)
+                if c.id == "ready" then h.icon:SetTexCoord(0, 1, 0, 1) else h.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+            end
+            h.icon:SetShown(icon ~= nil)
             local t = result and result.totals[c.id]
             h.count:SetText(t and t.total > 0 and ("%d/%d"):format(t.have, t.total) or "")
             h.count:SetTextColor(Theme:Color(t and t.have < t.total and not c.optional and "warn" or "text"))
-            h.tip = { c.name .. (c.optional and " (optional)" or ""),
-                (c.kind == "weapon" or c.kind == "durability" or c.kind == "healthstone" or c.kind == "count") and "Reported by Arbiter users only (? = no Arbiter)." or nil }
+            h.tip = RaidCheck.ColumnTip(c)
             h:Show()
         end
         for i = #cats + 1, #headCells do headCells[i]:Hide() end

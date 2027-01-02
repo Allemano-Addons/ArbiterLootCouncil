@@ -237,6 +237,23 @@ function List.SetMoving(on)
     update()
 end
 
+local function itemTip(self)
+    if not self.id then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetHyperlink("item:" .. self.id)
+    GameTooltip:Show()
+end
+local function hideTip() GameTooltip:Hide() end
+
+-- An unseen spot over a row's picture and name that shows the item under the mouse. Set `.id` on it.
+function List.Hover(parent, width)
+    local h = CreateFrame("Button", nil, parent)
+    h:SetSize(width, 22)
+    h:SetScript("OnEnter", itemTip)
+    h:SetScript("OnLeave", hideTip)
+    return h
+end
+
 --------------------------------------------------------------------------------
 -- On the page
 --------------------------------------------------------------------------------
@@ -254,7 +271,7 @@ function List.Section(page, top, again)
     local whenText = W.Text(page, 0, "text")
     whenText:SetPoint("TOPLEFT", PAD, -(top + 45))
     whenText:SetText("Show what to buy")
-    local when = W.Segment(page, { { value = "resting", label = "In town or inn" }, { value = "always", label = "Always" },
+    local when = W.Choice(page, { { value = "resting", label = "In town or inn" }, { value = "always", label = "Always" },
         { value = "off", label = "Never" } }, function(v) ART:SetSetting("buyWhen", v) end)
     when:SetPoint("TOPLEFT", 200, -(top + 40))
 
@@ -297,6 +314,7 @@ function List.Section(page, top, again)
         if r then return r end
         r = { icon = page:CreateTexture(nil, "ARTWORK"), name = W.Text(page, -1, "text"), want = W.Text(page, -1, "text") }
         r.icon:SetSize(18, 18)
+        r.hover = List.Hover(page, 320)
         r.less = W.Button(page, "-", nil, function() List.SetWant(r.id, r.count - (IsShiftKeyDown() and 5 or 1)) end, 20)
         r.more = W.Button(page, "+", nil, function() List.SetWant(r.id, r.count + (IsShiftKeyDown() and 5 or 1)) end, 20)
         r.remove = W.Button(page, "Remove", nil, function() List.Remove(r.id) end, 20)
@@ -314,6 +332,8 @@ function List.Section(page, top, again)
         if b then return b end
         b = W.Button(page, "", nil, function() add(results[i].id) end, 22)
         b:SetWidth(320)
+        b:HookScript("OnEnter", itemTip)
+        b:HookScript("OnLeave", hideTip)
         results[i] = b
         return b
     end
@@ -344,6 +364,10 @@ function List.Section(page, top, again)
             r.name:ClearAllPoints()
             r.name:SetPoint("TOPLEFT", PAD + 24, -(y + 3))
             r.name:SetText(List.Name(item.id) or ("item " .. item.id))
+            r.hover.id = item.id
+            r.hover:ClearAllPoints()
+            r.hover:SetPoint("TOPLEFT", PAD, -y + 2)
+            r.hover:Show()
             r.less:ClearAllPoints()
             r.less:SetPoint("TOPLEFT", 360, -y)
             r.want:ClearAllPoints()
@@ -358,7 +382,7 @@ function List.Section(page, top, again)
         end
         for i = #items + 1, #rows do
             local r = rows[i]
-            for _, part in ipairs({ r.icon, r.name, r.want, r.less, r.more, r.remove }) do part:Hide() end
+            for _, part in ipairs({ r.icon, r.name, r.want, r.less, r.more, r.remove, r.hover }) do part:Hide() end
         end
         return y + 16
     end

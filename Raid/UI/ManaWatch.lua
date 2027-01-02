@@ -341,7 +341,7 @@ Main.RegisterPage("manawatch", function(outer)
     end
     local function choice(text, key, y, options)
         label(text, PAD, y + 5)
-        local s = W.Segment(page, options, function(v) ART:SetSetting(key, v) end)
+        local s = W.Choice(page, options, function(v) ART:SetSetting(key, v) end)
         s:SetPoint("TOPLEFT", 160, -y)
         fills[#fills + 1] = function() s:Set(db()[key]) end
     end

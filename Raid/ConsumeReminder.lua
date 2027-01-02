@@ -6,11 +6,39 @@ local _, ART = ...
 local Reminder = {}
 ART.ConsumeReminder = Reminder
 
-local KIND_ORDER = { flask = 1, elixir = 2, food = 3, other = 4, scroll = 5, weapon = 6 }
+local KIND_ORDER = { flask = 1, elixir = 2, food = 3, other = 4, scroll = 5, weapon = 6, use = 7 }
 
 local KIND_OF = {}
 for kind, ids in pairs(ART.CONSUME_ITEMS) do
     for _, id in ipairs(ids) do KIND_OF[id] = kind end
+end
+
+-- What is used in the middle of a fight and leaves no buff: potions, runes, healthstones, and things to throw
+-- and blow up. They are never "missing" or running out: they are in the row with their number whenever the row
+-- shows. The word is what stands under the icon.
+local USE = {
+    Mana = { 2455, 3385, 3827, 6149, 13443, 13444 },
+    Heal = { 118, 858, 929, 1710, 3928, 13446 },
+    Rejuv = { 2456, 9144, 18253 },
+    Rune = { 20520, 12662 }, -- dark and demonic
+    Gem = { 5514, 5513, 8007, 8008 }, -- a mage's mana gems
+    HS = { 5512, 19004, 19005, 5511, 19006, 19007, 5509, 19008, 19009, 5510, 19010, 19011, 9421, 19012, 19013 },
+    Tea = { 7676 },
+    Rage = { 5631, 5633, 13442 },
+    Pot = { 2459, 3387, 5634 }, -- swiftness, invulnerability, free action
+    Herb = { 11951, 11952 }, -- whipper root tuber, night dragon's breath
+    Sapper = { 10646 },
+    Dyn = { 4358, 4365, 4378, 10507, 18641, 6714, 18588 },
+    Bomb = { 4360, 4370, 4374, 4380, 4394, 10514, 10562, 16005, 16040, 4852 },
+    Nade = { 4390, 15993 },
+}
+local USE_WORD = {}
+Reminder.USE_IDS = {} -- for the search of your consume list
+for word, ids in pairs(USE) do
+    for _, id in ipairs(ids) do
+        KIND_OF[id], USE_WORD[id] = "use", word
+        Reminder.USE_IDS[#Reminder.USE_IDS + 1] = id
+    end
 end
 
 local function secret(v) return issecretvalue ~= nil and issecretvalue(v) end
@@ -258,6 +286,7 @@ function Reminder.Label(row)
     if row.kind == "weapon" then return row.slot == 17 and "OH" or "MH" end
     if row.kind == "food" then return "Food" end
     if row.kind == "flask" then return "Flask" end
+    if row.kind == "use" then return USE_WORD[row.id] or "Use" end
     local name = row.name or ""
     local school = name:match("(%a+) Protection Potion")
     if school then return school:sub(1, 7) end

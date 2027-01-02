@@ -8,6 +8,12 @@ local WIDTH, PAD = 480, 20
 local HEAD_H, FOOT_H, MAX_H = 92, 58, 520
 
 local NOTES = {
+    { version = "0.18.0-beta", items = {
+        { "Potions and explosives", "The consume reminder knows potions, runes, healthstones, sappers and grenades." },
+        { "Icons in the ready check", "Buff icons instead of words. Hover one for its name." },
+        { "Changelog", "What every version changed, under About." },
+        { "Looks", "A background texture, dropdowns for choices, and item tooltips in the consume lists." },
+    } },
     { version = "0.17.0-beta", items = {
         { "Preview the reminder", "See the icons while you set them up: spacing, text, glow and the \"to buy\" lines." },
         { "About", "A new page with commands and links. Click the logo." },

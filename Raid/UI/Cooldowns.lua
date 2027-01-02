@@ -324,7 +324,7 @@ Main.RegisterPage("cooldowns", function(outer)
     local countHelp = label(page, "With more than one, the number beside a spell picks its column.", -2, "textFaint")
     countHelp:SetPoint("TOPLEFT", PAD, -330)
     local pickers = {}
-    local count = W.Segment(page, { { value = 1, label = "1" }, { value = 2, label = "2" }, { value = 3, label = "3" }, { value = 4, label = "4" } },
+    local count = W.Choice(page, { { value = 1, label = "1" }, { value = 2, label = "2" }, { value = 3, label = "3" }, { value = 4, label = "4" } },
         function(v)
             ART:SetSetting("cooldownColumns", v)
             for _, fill in ipairs(pickers) do fill() end
@@ -334,7 +334,7 @@ Main.RegisterPage("cooldowns", function(outer)
 
     local growLabel = label(page, "Grows")
     growLabel:SetPoint("TOPLEFT", PAD, -362)
-    local grow = W.Segment(page, { { value = "down", label = "Down" }, { value = "up", label = "Up" } },
+    local grow = W.Choice(page, { { value = "down", label = "Down" }, { value = "up", label = "Up" } },
         function(v) ART:SetSetting("cooldownGrow", v) end)
     grow:SetPoint("TOPLEFT", 500, -358)
     toggles[#toggles + 1] = function() grow:Set(ART.db.settings.cooldownGrow or "down") end

@@ -6,7 +6,7 @@ local _, ART = ...
 local Theme, W = ART.Theme, ART.Widgets
 local Main, Reminder = ART.Main, ART.ConsumeReminder
 
-local SIZE, MAX_ICONS, PAD = 36, 16, 26
+local SIZE, MAX_ICONS, PAD = 36, 20, 26
 local AFTER_READY = 60 -- seconds the row stays after a ready check
 
 local win, buttons = nil, {}
@@ -158,8 +158,8 @@ local function dress(b, row)
     if b.icon.SetDesaturated then b.icon:SetDesaturated(greyed) end
     b.icon:SetAlpha(greyed and 0.55 or 1)
     b.glow:SetShown(row.soon == true and db().reminderGlow ~= false)
-    if greyed then b.edge:SetColor(Theme:Color("line")) else b.edge:SetColor(0.95, 0.35, 0.3, 1) end
-    b.count:SetText(row.count > 1 and tostring(row.count) or "")
+    if greyed or row.kind == "use" then b.edge:SetColor(Theme:Color("line")) else b.edge:SetColor(0.95, 0.35, 0.3, 1) end
+    b.count:SetText((row.count > 1 or row.kind == "use") and tostring(row.count) or "")
     b.time:SetText(row.active and row.left and (math.ceil(row.left / 60) .. "m") or "")
     b:Show()
 end
@@ -180,6 +180,7 @@ local SAMPLE = {
     { id = 13452, kind = "elixir", count = 7, active = true, soon = true, left = 240 },
     { id = 21023, kind = "food", count = 18 },
     { id = 12404, kind = "weapon", slot = 16, count = 16 },
+    { id = 10646, kind = "use", name = "Goblin Sapper Charge", count = 5 },
 }
 local function preview(parent)
     parent.icons = parent.icons or {}
@@ -268,7 +269,7 @@ local function rows()
                     end
                 end
             else
-                if not row.active then missing = missing + 1 end
+                if not row.active and row.kind ~= "use" then missing = missing + 1 end
                 if row.soon then low = low + 1 end
                 if not row.active or row.soon then out[#out + 1] = row end
             end
@@ -496,7 +497,7 @@ Main.RegisterPage("reminder", function(outer)
 
     option("Consume reminder", "Click an icon to use it. Red glow: about to run out. Never shown in combat.", "consumeReminder", 20)
     label("Show it", 66)
-    local when = W.Segment(page, { { value = "ready", label = "At ready check" }, { value = "always", label = "When missing" },
+    local when = W.Choice(page, { { value = "ready", label = "At ready check" }, { value = "always", label = "When missing" },
         { value = "instance", label = "Inside instances" } },
         function(v) ART:SetSetting("reminderWhen", v) end)
     when:SetPoint("TOPLEFT", PAD, -86)
@@ -556,6 +557,7 @@ Main.RegisterPage("reminder", function(outer)
             if not r then
                 r = { icon = page:CreateTexture(nil, "ARTWORK"), name = W.Text(page, -1, "text") }
                 r.icon:SetSize(18, 18)
+                r.hover = ART.ConsumeList.Hover(page, 360)
                 r.add = W.Button(page, "Add to list", nil, function() ART.ConsumeList.Add(r.id) end, 20)
                 r.add:SetWidth(86)
                 r.toggle = W.Toggle(page, function(on)
@@ -568,6 +570,10 @@ Main.RegisterPage("reminder", function(outer)
             local y = top + 18 + (i - 1) * 24
             r.icon:ClearAllPoints()
             r.icon:SetPoint("TOPLEFT", PAD, -y)
+            r.hover.id = row.id
+            r.hover:ClearAllPoints()
+            r.hover:SetPoint("TOPLEFT", PAD, -y + 2)
+            r.hover:Show()
             r.name:ClearAllPoints()
             r.name:SetPoint("TOPLEFT", PAD + 24, -(y + 3))
             r.add:ClearAllPoints()
@@ -581,7 +587,7 @@ Main.RegisterPage("reminder", function(outer)
             r.icon:Show() r.name:Show() r.toggle:Show()
         end
         for i = #list + 1, #itemRows do
-            itemRows[i].icon:Hide() itemRows[i].name:Hide() itemRows[i].toggle:Hide() itemRows[i].add:Hide()
+            itemRows[i].icon:Hide() itemRows[i].name:Hide() itemRows[i].toggle:Hide() itemRows[i].add:Hide() itemRows[i].hover:Hide()
         end
         empty:SetShown(#list == 0)
         setHeight(top + 40 + max(1, #list) * 24)

@@ -1255,7 +1255,15 @@ step("consume reminder: missing from the bags, at a ready check, never in combat
         auraOverride.player = { { name = "Strength", spellId = 8118 } }
         assert(ids() == "954 3012 9206 12451 13510 13511", "a scroll on leaves the elixirs: " .. ids())
         auraOverride.player = before
-        C_Container, GetItemInfo, GetItemSpell, R.KindOf = bags, info, spell, kind
+        R.KindOf = kind
+        assert(R.KindOf(10646) == "use" and R.KindOf(4390) == "use", "sappers and grenades are known")
+        assert(R.KindOf(13444) == "use" and R.KindOf(20520) == "use", "potions and runes too")
+        assert(R.Label({ kind = "use", id = 10646 }) == "Sapper" and R.Label({ kind = "use", id = 13444 }) == "Mana")
+        assert(R.Label({ kind = "use", id = 20520 }) == "Rune" and R.Label({ kind = "use", id = 4390 }) == "Nade")
+        GetItemInfo = function(id) return id == 20520 and "Dark Rune" or nil end
+        local hit = ART.ConsumeList.Search("dark rune")[1]
+        assert(hit and hit.id == 20520, "the consume list finds runes by name")
+        C_Container, GetItemInfo, GetItemSpell = bags, info, spell
     end
     fire("READY_CHECK", "Somebody", 35)
     assert(_G.ArbiterConsumeReminder and _G.ArbiterConsumeReminder:IsShown(), "shown at a ready check")
@@ -3623,7 +3631,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 42, "not 42 pages: " .. count)
+    assert(count == 43, "not 43 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()
@@ -3702,7 +3710,7 @@ step("Arbiter Modern: every page opens", function()
             end
         end
     end
-    assert(count == 42, "not 42 pages: " .. count)
+    assert(count == 43, "not 43 pages: " .. count)
     local r, g, b = ART.Theme:Accent()
     assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
     ART.Main.Toggle("home")
@@ -3710,9 +3718,17 @@ step("Arbiter Modern: every page opens", function()
 end)
 step("switching theme asks for a reload with a secure button", function()
     ART.Main.Toggle("appearance")
+    local drop
+    for _, fr in ipairs(allFrames) do
+        if fr.arrow and fr.value == "original" and scripts[fr] and scripts[fr].OnClick then drop = fr end
+    end
+    assert(drop, "no theme dropdown")
+    scripts[drop].OnClick(drop, "LeftButton")
     local click
     for _, fr in ipairs(allFrames) do
-        if fr.value == "modern" and scripts[fr] and scripts[fr].OnClick then click = fr end
+        if fr.text and scripts[fr] and scripts[fr].OnClick and fr.text:GetText() == "Arbiter Modern" and fr ~= drop then
+            click = fr
+        end
     end
     assert(click, "no Modern choice")
     scripts[click].OnClick(click, "LeftButton")

@@ -94,6 +94,8 @@ local function known()
     for _, group in pairs(ART.CONSUME_ITEMS) do
         for _, id in ipairs(group) do ids[#ids + 1] = id end
     end
+    -- potions, runes, healthstones and explosives
+    for _, id in ipairs(ART.ConsumeReminder and ART.ConsumeReminder.USE_IDS or {}) do ids[#ids + 1] = id end
     return ids
 end
 

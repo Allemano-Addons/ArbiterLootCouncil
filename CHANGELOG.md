@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.18.0-beta
+Restart the game after updating: there are new files.
+- **Potions, runes, healthstones and explosives in the consume reminder.** They are shown with how many you carry, and can be searched for in your consume list.
+- **Icons in the ready check** and on the Raid check page instead of column names. Hover an icon for the name.
+- **Changelog in the addon**, under About, or `/art changelog`.
+- **Background texture** on the main window. General Settings → Appearance turns it off.
+- **Dropdowns** for choices such as "Show what to buy" and "Show it".
+- **Item tooltips** on the lists of the consume reminder page.
+
 ## 0.17.0-beta
 Restart the game after updating: there are new files.
 - **Preview for the consume reminder.** The reminder page shows the row and the "to buy" icons with examples, and changes as you change the settings. Consumes → Reminder.

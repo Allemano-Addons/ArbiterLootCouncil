@@ -46,6 +46,36 @@ RaidCheck.DEFAULTS = {
     { id = "bless", short = "Blessings", name = "Paladin blessings", kind = "blessings", on = true, match = "Blessing of" },
 }
 
+-- The picture at the head of a built-in column: a spell's by its file, a consumable's by an item.
+local COLUMN_FILES = {
+    food = "Spell_Misc_Food", int = "Spell_Holy_MagicalSentry", stam = "Spell_Holy_WordFortitude",
+    shadow = "Spell_Shadow_AntiShadow", motw = "Spell_Nature_Regeneration", spirit = "Spell_Holy_DivineSpirit",
+    ap = "Ability_Warrior_BattleShout", scroll = "INV_Scroll_02", ss = "Spell_Shadow_SoulGem",
+    dur = "Trade_BlackSmithing", bless = "Spell_Magic_GreaterBlessingofKings",
+}
+local COLUMN_ITEMS = { flask = 13510, elixir = 13452, oil = 20749, rune = 20520, hs = 9421, mana = 13444,
+    sapper = SAPPER, chili = 12217, arthas = 9088 }
+
+-- The icon of a category's column, or nil (a category of one's own keeps its name).
+function RaidCheck.ColumnIcon(cat)
+    if cat.id == "ready" then return "Interface\\RaidFrame\\ReadyCheck-Ready" end
+    local item = COLUMN_ITEMS[cat.id] or (cat.kind == "count" and tonumber((cat.match or ""):match("%d+")))
+    if item then
+        local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+        local icon = instant and select(5, instant(item))
+        if icon then return icon end
+    end
+    local file = COLUMN_FILES[cat.id]
+    return file and ("Interface\\Icons\\" .. file) or nil
+end
+
+-- What the head of a column says under the mouse.
+function RaidCheck.ColumnTip(cat)
+    local reported = cat.kind == "weapon" or cat.kind == "durability" or cat.kind == "healthstone" or cat.kind == "count"
+    return { cat.name .. (cat.optional and " (optional)" or ""),
+        reported and "Reported by Arbiter users only (? = no Arbiter)." or nil }
+end
+
 local listeners = {}
 function RaidCheck.OnChange(fn) listeners[#listeners + 1] = fn end
 local function changed()

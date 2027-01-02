@@ -303,7 +303,7 @@ Main.RegisterPage("consumes", function(page)
     totals:SetJustifyH("LEFT")
     totals:SetWordWrap(true)
 
-    local modes = W.Segment(page, { { value = "missing", label = "Missing only" }, { value = "full", label = "Full summary" } },
+    local modes = W.Choice(page, { { value = "missing", label = "Missing only" }, { value = "full", label = "Full summary" } },
         function(v) ART:SetSetting("consumeReportMode", v) end)
     modes:SetPoint("BOTTOMRIGHT", -PAD, 10)
     local report

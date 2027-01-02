@@ -146,6 +146,7 @@ local DEFAULT_SETTINGS = {
     reminderInRaid = true,
     reminderInDungeon = true,
     reminderMinutes = 5,        -- warn with less than this left; what has more is not in the row
+    bgTexture = true,           -- grain, glow and a faint mark behind the main window
     reminderScale = 1,
     reminderGap = 4,            -- space between the icons (both the row and "to buy")
     reminderLabels = true,      -- the word under each icon of the row

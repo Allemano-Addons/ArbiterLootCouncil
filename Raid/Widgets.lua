@@ -639,6 +639,22 @@ function W.Segment(parent, options, onChange)
 end
 
 -- Horizontal slider. format(value) -> label text.
+-- A setting with a few fixed choices, as a dropdown as wide as the longest of them. Used like W.Segment.
+function W.Choice(parent, options, onChange)
+    local d = W.Dropdown(parent, 140, function() return options end, onChange)
+    local width = 110
+    d.text:SetWidth(0)
+    for _, opt in ipairs(options) do
+        d.text:SetText(opt.label)
+        local w = d.text:GetStringWidth()
+        if type(w) == "number" then width = max(width, w + 44) end
+    end
+    d.text:SetText("")
+    d.text:SetWidth(width - 30)
+    d:SetWidth(width)
+    return d
+end
+
 function W.Slider(parent, minV, maxV, step, width, format, onChange)
     local s = CreateFrame("Slider", nil, parent)
     s:SetOrientation("HORIZONTAL")

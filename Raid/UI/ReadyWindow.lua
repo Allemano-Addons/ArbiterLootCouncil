@@ -130,10 +130,18 @@ end
 
 local function head(i)
     if heads[i] then return heads[i] end
-    local fs = W.Text(frame.header, -3, "textDim")
-    fs:SetJustifyH("CENTER")
-    heads[i] = fs
-    return fs
+    local h = CreateFrame("Button", nil, frame.header)
+    h:SetSize(18, 18)
+    h.icon = h:CreateTexture(nil, "ARTWORK")
+    h.icon:SetAllPoints()
+    h.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    h.text = W.Text(h, -3, "textDim") -- a category of one's own has no picture
+    h.text:SetPoint("CENTER")
+    h.text:SetJustifyH("CENTER")
+    h:SetScript("OnEnter", function(self) if self.tip then W.ShowTooltip(self, self.tip) end end)
+    h:SetScript("OnLeave", function() W.HideTooltip() end)
+    heads[i] = h
+    return h
 end
 
 local function cellFrame(r, i)
@@ -276,16 +284,19 @@ function ReadyWindow.Refresh()
     local used = 0
     for n = 1, columnCount do
         local x = (n - 1) * (width + COL_GAP) + nameW
-        for i, c in ipairs(cols) do
+        for _, c in ipairs(cols) do
             used = used + 1
-            local fs = head(used)
+            local h = head(used)
             local w = colWidth(c, list)
-            fs:ClearAllPoints()
-            -- Staggered on two lines so short names fit narrow columns.
-            fs:SetPoint("TOP", frame.header, "TOPLEFT", x + w / 2, i % 2 == 1 and -2 or -15)
-            fs:SetWidth(w + 30)
-            fs:SetText(c.short or c.id)
-            fs:Show()
+            h:ClearAllPoints()
+            h:SetPoint("TOP", frame.header, "TOPLEFT", x + w / 2, -3)
+            local icon = RaidCheck.ColumnIcon(c)
+            if icon then h.icon:SetTexture(icon) end
+            h.icon:SetShown(icon ~= nil)
+            h.text:SetWidth(w + 30)
+            h.text:SetText(icon and "" or c.short or c.id)
+            h.tip = RaidCheck.ColumnTip(c)
+            h:Show()
             x = x + w
         end
     end

@@ -52,7 +52,7 @@ Main.NAV = {
         { id = "addonsettings", label = "General Settings", tabs = { { "appearance", "Appearance" }, { "toolbar", "Toolbar" },
             { "combatlog", "Combat log" }, { "advanced", "Advanced" } } },
         { id = "versions", label = "Versions", tabs = { { "lootversions", "Versions" } } },
-        { id = "about", label = "About", tabs = { { "about", "About" } } },
+        { id = "about", label = "About", tabs = { { "about", "About" }, { "changelog", "Changelog" } } },
     } },
 }
 
@@ -220,8 +220,66 @@ local function applyScale(scale)
     end
 end
 
+-- The picture behind everything: a light along the top in the accent colour, a fine grain and a large faint
+-- mark low on the right. All of it under the child frames, so it never gets in the way of text.
+local TEXTURES = "Interface\\AddOns\\Arbiter\\Media\\Raid\\ui\\"
+local function buildTexture()
+    local parts = {}
+    local function part(sublevel)
+        local t = frame:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+        parts[#parts + 1] = t
+        return t
+    end
+    local inset = Theme.modern and 1 or 6 -- clear of the rounded corners
+
+    local grain = part(1)
+    grain:SetPoint("TOPLEFT", inset, -inset)
+    grain:SetPoint("BOTTOMRIGHT", -inset, inset)
+    grain:SetTexture(TEXTURES .. "grain", "REPEAT", "REPEAT")
+    if grain.SetHorizTile then
+        grain:SetHorizTile(true)
+        grain:SetVertTile(true)
+    end
+
+    local band = part(2) -- fading down from the top edge
+    band:SetPoint("TOPLEFT", inset, -inset)
+    band:SetPoint("TOPRIGHT", -inset, -inset)
+    band:SetHeight(HEADER_H * 2)
+
+    local left = part(3) -- the light behind the logo
+    left:SetTexture(TEXTURES .. "glow")
+    left:SetSize(420, 260)
+    left:SetPoint("TOPLEFT", inset, -inset)
+    left:SetTexCoord(0.5, 1, 0.5, 1)
+    local right = part(3) -- and a wider one over the header
+    right:SetTexture(TEXTURES .. "glow")
+    right:SetSize(760, 190)
+    right:SetPoint("TOPRIGHT", -inset, -inset)
+    right:SetTexCoord(0, 1, 0.5, 1)
+
+    local mark = part(4)
+    mark:SetTexture(ART.MARK)
+    mark:SetSize(420, 420)
+    mark:SetPoint("BOTTOMRIGHT", -40, 30)
+    mark:SetAlpha(0.015)
+    if mark.SetDesaturated then mark:SetDesaturated(true) end
+
+    W.OnAccent(function(r, g, b)
+        band:SetColorTexture(1, 1, 1, 1)
+        if CreateColor and band.SetGradient then
+            band:SetGradient("VERTICAL", CreateColor(r, g, b, 0), CreateColor(r, g, b, 0.035))
+        else
+            band:SetColorTexture(r, g, b, 0.015)
+        end
+        left:SetVertexColor(r, g, b, 0.09)
+        right:SetVertexColor(r, g, b, 0.035)
+    end)
+    frame.texture = parts
+end
+
 local function applyLook()
     local s = ART.db.settings
+    for _, t in ipairs(frame.texture) do t:SetShown(s.bgTexture ~= false) end
     frame.bg:SetAlpha(s.bgAlpha or 0.97)
     frame.sidebarBg:SetAlpha(s.bgAlpha or 0.97)
     applyScale(s.scale or 1)
@@ -752,6 +810,7 @@ local function build()
     frame.bg = W.Fill(frame, "window", 1)
     frame.bg:SetAllPoints()
     W.Panel(frame, frame.bg, W.Border(frame, "line"))
+    buildTexture()
     local w = ART.db.window
     if w.point then
         frame:SetPoint(w.point, UIParent, w.rel or w.point, w.x or 0, w.y or 0)
@@ -815,7 +874,7 @@ function Main.ResetPosition()
 end
 
 ART:OnSettingChanged(function(key)
-    if frame and (key == "bgAlpha" or key == "scale") then applyLook() end
+    if frame and (key == "bgAlpha" or key == "scale" or key == "bgTexture") then applyLook() end
 end)
 
 local function onGroup()

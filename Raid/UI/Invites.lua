@@ -86,7 +86,7 @@ local function build(page, mode)
 
     local annHead = heading(inviteView, "Roster invite")
     local annLabel = label(inviteView, "Announce in")
-    local annSeg = W.Segment(inviteView, { { value = "GUILD", label = "Guild" }, { value = "OFFICER", label = "Officer" },
+    local annSeg = W.Choice(inviteView, { { value = "GUILD", label = "Guild" }, { value = "OFFICER", label = "Officer" },
         { value = "OFF", label = "Off" } }, function(v) s.announce = v end)
     local annEdit = W.EditBox(inviteView, "Message when \"Invite roster\" is clicked", 26)
     annEdit:SetWidth(420)

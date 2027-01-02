@@ -152,7 +152,7 @@ Main.RegisterPage("appearance", function(outer)
     local s = ART.db.settings
 
     p:Heading("Theme")
-    local themes = W.Segment(page, Theme.THEMES, function(v)
+    local themes = W.Choice(page, Theme.THEMES, function(v)
         if v == (ART.db.settings.theme or "modern") then return end
         ART:SetSetting("theme", v)
         askReload("The theme changes when the interface is reloaded.")
@@ -222,7 +222,7 @@ Main.RegisterPage("appearance", function(outer)
     end, function(v) set("font", v) end)
     font.refresh = function() font:Set(s.font) end
     p:Row("Font", "Game fonts and fonts shared by other addons.", font)
-    local size = W.Segment(page, {
+    local size = W.Choice(page, {
         { value = "S", label = "Small" }, { value = "M", label = "Medium" }, { value = "L", label = "Large" },
     }, function(v) set("textSize", v) end)
     size.refresh = function() size:Set(s.textSize) end
@@ -233,6 +233,7 @@ Main.RegisterPage("appearance", function(outer)
         function(v) set("bgAlpha", v / 100) end)
     alpha.refresh = function() alpha:Set(floor((s.bgAlpha or 0.97) * 100 + 0.5)) end
     p:Row("Background", nil, alpha, 8)
+    p:Toggle("Background texture", "A light along the top, a fine grain and a faint mark.", "bgTexture")
     local scale = W.Slider(page, 70, 130, 5, 200, function(v) return v .. "%" end,
         function(v) set("scale", v / 100) end)
     scale.commitOnRelease = true
@@ -277,7 +278,7 @@ Main.RegisterPage("toolbar", function(page)
     end
     local rowsLabel = W.Text(page, 0, "text")
     rowsLabel:SetPoint("TOPLEFT", LEFT, -(y + 5))
-    local rows = W.Segment(page, { { value = 1, label = "1" }, { value = 2, label = "2" }, { value = 3, label = "3" } },
+    local rows = W.Choice(page, { { value = 1, label = "1" }, { value = 2, label = "2" }, { value = 3, label = "3" } },
         function(v) ART.Toolbar.Set("rows", v) end)
     rows:SetPoint("TOPLEFT", LEFT + 80, -y)
     rows.refresh = function()
