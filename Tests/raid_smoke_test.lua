@@ -120,6 +120,7 @@ local logging, cvars = false, {}
 LoggingCombat = function(on) if on ~= nil then logging = on end return logging end
 C_CVar = { SetCVar = function(k, v) cvars[k] = v end }
 InCombatLockdown = function() return false end
+CustomAuraContainerAuraProcessingPolicy = { None = 0 }
 -- Secret values: any use but passing them around fails, like in the game.
 local SECRET = setmetatable({}, { __add = function() error("arithmetic on a secret value") end,
     __tostring = function() error("tostring on a secret value") end,
@@ -539,7 +540,7 @@ step("every page opens", function()
     end
     -- An entry opens on the tab used last.
     scripts[entries.encounter].OnClick(entries.encounter)
-    assert(ART.db.window.page == "pulllog", "last tab not remembered: " .. ART.db.window.page)
+    assert(ART.db.window.page == "debuffs", "last tab not remembered: " .. ART.db.window.page)
     ART.Main.Show("home")
 end)
 step("move mode: everything on screen at once, and back again", function()
@@ -3631,7 +3632,7 @@ step("every page of the main window opens, loot pages included", function()
             end
         end
     end
-    assert(count == 44, "not 44 pages: " .. count)
+    assert(count == 45, "not 45 pages: " .. count)
     ART.Main.Show("home")
 end)
 step("the loot half is up: launcher, shell, commands", function()
@@ -3710,7 +3711,7 @@ step("Arbiter Modern: every page opens", function()
             end
         end
     end
-    assert(count == 44, "not 44 pages: " .. count)
+    assert(count == 45, "not 45 pages: " .. count)
     local r, g, b = ART.Theme:Accent()
     assert(math.floor(r * 255 + 0.5) == 201 and math.floor(g * 255 + 0.5) == 168, "gold accent")
     ART.Main.Toggle("home")

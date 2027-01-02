@@ -36,7 +36,7 @@ Main.NAV = {
     } },
     { "During the raid", {
         { id = "encounter", label = "Encounter", tabs = { { "marks", "Marks" }, { "timers", "Timers" }, { "pulllog", "Pull log" },
-            { "bres", "Battle res" }, { "attendance", "Attendance" } } },
+            { "bres", "Battle res" }, { "attendance", "Attendance" }, { "debuffs", "Debuffs" } } },
         { id = "raidcd", label = "Raid Cooldowns", tabs = { { "cooldowns", "Cooldowns" } } },
         { id = "mana", label = "Mana Watch", tabs = { { "manawatch", "Mana Watch" } } },
         { id = "announce", label = "Raid Announcements", tabs = { { "announce", "Calls" } } },

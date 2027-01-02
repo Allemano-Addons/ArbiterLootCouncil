@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0-beta
+Restart the game after updating: there are new files.
+- **Debuff tracker** (Encounter → Debuffs, or `/art debuffs`): a row of debuffs on your target, grey while missing and lit with the time left while up. Off until you turn it on.
+- **Pick what it shows:** Sunder or Expose, Faerie Fire, Demoralizing Shout or Roar, Thunder Clap, the curses, the judgements and more. By default only on bosses, and only what somebody in the group can put there.
+- **Layout with a preview:** icon size, icons on a line (one long row, several rows or a column), space between them, text under them. Move it with the Move button or Move Windows.
+- **Glow on missing** puts a pulsing red rim on the ones that are not up.
+- Hover a debuff in the list to see what it does and which classes have it.
+
 ## 0.20.0-beta
 Restart the game after updating: there are new files.
 - **Time to kill.** A small timer in combat with how long your target has left. Off until you turn it on under Speed Timers → Time to kill, or look at it with `/art ttk test`.

@@ -6,7 +6,7 @@ local W = ART.Widgets
 local Move = {}
 ART.MoveMode = Move
 
-local PARTS = { "ManaWatch", "Cooldowns", "ConsumeReminder", "Timers", "SpeedTimer", "TimeToKill", "NoteWindow", "Toolbar" }
+local PARTS = { "ManaWatch", "Cooldowns", "ConsumeReminder", "Timers", "SpeedTimer", "TimeToKill", "Debuffs", "NoteWindow", "Toolbar" }
 
 local bar
 local active = false

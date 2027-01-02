@@ -8,6 +8,9 @@ local WIDTH, PAD = 480, 20
 local HEAD_H, FOOT_H, MAX_H = 92, 58, 520
 
 local NOTES = {
+    { version = "0.21.0-beta", items = {
+        { "Debuff tracker", "The debuffs your raid should keep on the boss, grey while missing. Turn it on under Encounter, Debuffs." },
+    } },
     { version = "0.20.0-beta", items = {
         { "Time to kill", "How long your target has left, on screen in combat. Turn it on under Speed Timers, Time to kill." },
     } },
